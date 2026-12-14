@@ -4,37 +4,36 @@ A small self-hosted website for planning a group trip. One Docker container, one
 
 **Features**
 
-- **Overview**: trip name, dates, a countdown ("23 days to go", or "Day 3 of 7" during the trip), quick stats, what's coming up and trip notes.
-- **Daily schedule**: one card per day of the trip. Each day can have a theme, plus timed or "anytime" items with a category, location (links to Google Maps), booking link and notes. You can export everything to your calendar as `.ics`.
+- **Accounts and trips**: anyone can sign up, create trips, and invite people with a link (`/join/…`). Opening the link lets them sign up or log in and join. Each person sees their own list of trips.
+- **Days** (a trip's main page): one card per day of the trip, with sections for 🏨 **Stay**, 🎟 **Activities**, 🍽 **Food** and 🔗 **Links & details**. A stay runs from check-in to check-out and shows on every night in between. Each entry can have a time, an address (links to Google Maps), a link, a booking reference and notes. Flights show on the day they depart. Everything can be exported to your calendar as `.ics`.
+- **Flights**: flight number, route, local departure and arrival times, booking reference, who's on the flight, plus a link and notes.
 - **Mood board**: a masonry board of uploaded images, image links, web links and sticky notes. You can drag and drop or paste images straight onto the page.
-- **Food map**: an OpenStreetMap map of places to eat. Add a place by clicking the map, searching by name or address, or pasting a Google Maps link. Each place gets a status (want to try / booked / been there / not for us), a type, price, star rating and notes, and you can filter by status and type.
-- **Ideas**: anyone can suggest ideas, everyone votes, and the winners can be pushed onto the schedule with one click.
-- **Packing list**: a shared list plus one list per person, with progress bars.
-- **Budget**: log who paid what and who it's split between. Shows totals per category, balances, and the fewest transfers needed to settle up.
-- **Users**: editors can change everything. Viewers (say, the family back home) can only look.
+- **Food map**: an OpenStreetMap map of places to eat, with a status, type, price, rating and notes for each. "Plan a meal" puts a spot on a day.
+- **Ideas**: suggest ideas, vote on them, and put the winners on a day.
+- **Packing list**: a shared list plus one list per trip member.
+- **Budget**: log who paid what and who it's split between. Shows totals, balances, and the fewest transfers needed to settle up.
+- Every trip member can edit everything. The owner can also rename or delete the trip, remove people, and make a new invite link (which stops the old one working).
 - Open tabs pick up other people's changes every few seconds.
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env      # then edit USERS and passwords
+cp .env.example .env
 docker compose up -d --build
 ```
 
-Open <http://localhost:3000>. All data (database and uploaded images) lives in `./data`, so back up that folder.
+Open <http://localhost:3000> and create an account. All data (database and uploaded images) lives in `./data`, so back up that folder.
 
 ### Configuration (`.env`)
 
 | Variable | Meaning |
 |---|---|
-| `USERS` | `name:password[:role]`, comma separated. The role is `editor` (default) or `viewer`. Example: `alice:pw1,bob:pw2,mum:pw3:viewer` |
-| `READ_ACCESS` | `private` (default): you must log in to see anything. `public`: anyone with the link can view, and only editors can edit. |
-| `TRAVELLERS` | Optional list of names for the budget split and packing lists. Defaults to all editors. |
+| `SIGNUPS` | `open` (default): anyone who can reach the site can create an account. `invite`: only people holding a trip invite link can sign up. The first account is always allowed. |
 | `SESSION_SECRET` | Optional secret for signing login cookies. If unset, one is generated and stored in `data/`. |
 | `SESSION_DAYS` | How long a login lasts (default 30). |
 | `TUNNEL_TOKEN` | Cloudflare Tunnel token (see below). |
 
-Changing `USERS` and restarting takes effect immediately. A removed user is logged out everywhere.
+If the site is reachable from the internet, consider `SIGNUPS=invite`.
 
 ## Exposing it with Cloudflare Tunnel
 
@@ -61,14 +60,14 @@ Requires Node 22.13+ (it uses the built-in `node:sqlite`, so there are no native
 
 ```bash
 npm install
-USERS=me:secret npm start      # http://localhost:3000
+npm start      # http://localhost:3000
 ```
 
 ## Under the hood
 
-- `server.js`: Express API, cookie auth, uploads, `.ics` export
-- `db.js`: SQLite schema (`data/trip.db`)
+- `server.js`: Express API, accounts (scrypt-hashed passwords, signed session cookie), trips and invites, uploads, `.ics` export
+- `db.js`: SQLite schema (`data/planner.db`). Every table except `users` is scoped to a trip.
 - `public/`: plain HTML, CSS and JS frontend, no build step. Leaflet is served locally from `node_modules`.
 - Map tiles come from OpenStreetMap and place search from Nominatim, both called directly from the browser.
 
-**Backups:** `data/trip.db` plus `data/uploads/`. Copying the folder while the app is stopped is the safest option.
+**Backups:** `data/planner.db` plus `data/uploads/`. Copying the folder while the app is stopped is the safest option.
