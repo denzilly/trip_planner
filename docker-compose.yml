@@ -1,0 +1,27 @@
+services:
+  trip:
+    build: .
+    image: trip-planner:latest
+    container_name: trip-planner
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    # Exposed on localhost only; the tunnel reaches it over the compose network.
+    # Remove this block entirely if you only want access through Cloudflare.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Cloudflare Tunnel. Create a tunnel in the Zero Trust dashboard
+  # (Networks -> Tunnels), copy its token into .env as TUNNEL_TOKEN, and
+  # point the public hostname at http://trip:3000
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: trip-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    depends_on:
+      - trip
+    profiles: ["tunnel"]

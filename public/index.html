@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip Planner</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand"><span class="logo">🧭</span> <span id="brand-name">Trip Planner</span></a>
+    <nav id="nav">
+      <a href="#/">Overview</a>
+      <a href="#/schedule">Schedule</a>
+      <a href="#/mood">Mood board</a>
+      <a href="#/food">Food map</a>
+      <a href="#/ideas">Ideas</a>
+      <a href="#/packing">Packing</a>
+      <a href="#/budget">Budget</a>
+    </nav>
+    <div id="auth" class="auth"></div>
+  </header>
+  <main id="view"></main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
