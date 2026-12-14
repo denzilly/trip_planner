@@ -62,6 +62,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  checklist: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 10l1.5 1.5L11 9M7 16l1.5 1.5L11 15M14 10.5h3M14 16.5h3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
   refresh: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
   handshake: '<path d="M3 12l4-4 4 2 3-2 7 5-4 4-3-2-2 2-3-2-2 1z"/>',
@@ -301,8 +302,8 @@ async function authPage(inviteCode) {
 }
 
 // ---------------- router ----------------
-const tripRoutes = { '': days, flights, mood: moodBoard, food: foodMap, ideas, packing, budget };
-const tripNav = [['', 'Days', 'calendar'], ['flights', 'Flights', 'plane'], ['mood', 'Mood board', 'board'], ['food', 'Food map', 'pin'], ['ideas', 'Ideas', 'bulb'], ['packing', 'Packing', 'bag'], ['budget', 'Budget', 'coin']];
+const tripRoutes = { '': days, flights, todo: todos, mood: moodBoard, food: foodMap, ideas, packing, budget };
+const tripNav = [['', 'Days', 'calendar'], ['flights', 'Flights', 'plane'], ['todo', 'To-do', 'checklist'], ['mood', 'Mood board', 'board'], ['food', 'Food map', 'pin'], ['ideas', 'Ideas', 'bulb'], ['packing', 'Packing', 'bag'], ['budget', 'Budget', 'coin']];
 let cleanup = null;
 
 async function render() {
@@ -332,6 +333,12 @@ async function render() {
         h('a.nav-trip', { href: R(), title: state.trip.name }, state.trip.name),
         ...tripNav.map(([p, label, ic]) => h('a.nav-link', { href: R(p), class: p === page ? 'active' : '', 'aria-current': p === page ? 'page' : null }, icon(ic), label)));
       document.title = `${state.trip.name} · Trip Planner`;
+      // On phones the menu is a sideways-scrolling strip: keep the current page in view.
+      const active = nav.querySelector('.active');
+      if (active && nav.scrollWidth > nav.clientWidth) {
+        const a = active.getBoundingClientRect(); const n = nav.getBoundingClientRect();
+        nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2;
+      }
       const el = await fn();
       view.replaceChildren(el);
       if (el._mounted) cleanup = el._mounted() || null;
@@ -1114,6 +1121,96 @@ async function packing() {
       h('div.spacer'),
       !items.length ? h('button', { onclick: starter }, icon('sparkle'), 'Add the basics') : null),
     h('div.pack-groups', groups.map(group)));
+}
+
+// ---------------- to-do ----------------
+let todoFilter = 'all'; // all | mine
+async function todos() {
+  const list = await api('GET', T('/todos'));
+  const me = state.me.user.name;
+  const today = todayIso();
+  const who = ['', ...people()];
+  for (const t of list) if (t.who && !who.includes(t.who)) who.push(t.who);
+  const whoOptions = who.map((w) => [w, w || 'Anyone']);
+
+  const fields = [
+    { name: 'text', label: 'What needs doing?', required: true, full: true, placeholder: 'e.g. Book the airport transfer' },
+    { name: 'who', label: 'Who’s on it', type: 'select', options: whoOptions },
+    { name: 'due_date', label: 'Do it by', type: 'date' },
+    { name: 'url', label: 'Link', type: 'url', full: true, placeholder: 'https://' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ];
+  const edit = (t) => run(async () => {
+    const v = await formModal('Edit to-do', fields, t, { onDelete: run(async () => { await mutate('DELETE', T(`/todos/${t.id}`)); refresh(); }) });
+    if (!v) return;
+    await mutate('PUT', T(`/todos/${t.id}`), v);
+    refresh();
+  });
+  const toggle = (t) => run(async (e) => { await mutate('PUT', T(`/todos/${t.id}`), { done: e.target.checked }); refresh(); });
+
+  // quick add
+  const text = h('input', { placeholder: 'Add a to-do… (e.g. Renew passport)', 'aria-label': 'New to-do' });
+  const whoSel = h('select', { 'aria-label': 'Who’s on it' }, whoOptions.map(([v, l]) => h('option', { value: v }, l)));
+  const due = h('input', { type: 'date', 'aria-label': 'Do it by' });
+  const quickAdd = run(async (e) => {
+    e.preventDefault();
+    if (!text.value.trim()) return;
+    await mutate('POST', T('/todos'), { text: text.value.trim(), who: whoSel.value, due_date: due.value });
+    refresh();
+    setTimeout(() => $('.todo-add input')?.focus(), 50);
+  });
+  const starter = run(async () => {
+    const tripStart = state.trip.start_date;
+    const before = (n) => (tripStart ? addDays(tripStart, -n) : '');
+    const basics = [
+      ['Check everyone’s passport / ID is valid', 60], ['Book flights', 45], ['Book places to stay', 45],
+      ['Buy travel insurance', 30], ['Check visa / entry requirements', 30], ['Plan getting to and from the airport', 14],
+      ['Book restaurants that need a reservation', 10], ['Download offline maps', 2],
+    ];
+    for (const [t, n] of basics) await mutate('POST', T('/todos'), { text: t, due_date: before(n) });
+    refresh();
+  });
+
+  const dueChip = (t) => {
+    if (!t.due_date) return null;
+    if (t.done) return h('span.chip', icon('calendar'), fmtShort(t.due_date));
+    const d = daysBetween(today, t.due_date);
+    const label = d < 0 ? `Overdue · ${fmtShort(t.due_date)}` : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d < 7 ? fmtDay(t.due_date) : fmtShort(t.due_date);
+    return h('span.chip', { class: d < 0 ? 'overdue' : d <= 3 ? 'soon' : '' }, icon('calendar'), label);
+  };
+  const row = (t) => h('li.todo', { class: t.done ? 'done' : '' },
+    h('input', { type: 'checkbox', checked: !!t.done, onchange: toggle(t), 'aria-label': `Done: ${t.text}` }),
+    h('div.todo-main', { onclick: edit(t), title: 'Click to edit' },
+      h('div.todo-text', t.text),
+      h('div.todo-meta',
+        dueChip(t),
+        t.who ? h('span.todo-who', avatar(t.who, people().indexOf(t.who)), t.who) : null,
+        t.done && t.done_by ? h('span.small.muted', `done by ${t.done_by}`) : null,
+        t.url ? h('span', { onclick: (e) => e.stopPropagation() }, extLink(t.url)) : null),
+      t.notes && !t.done ? h('div.todo-notes', t.notes) : null),
+    h('button.ghost', { onclick: edit(t), title: 'Edit', 'aria-label': `Edit ${t.text}` }, icon('edit')));
+
+  const shown = list.filter((t) => todoFilter === 'all' || t.who === me);
+  const open = shown.filter((t) => !t.done);
+  const done = shown.filter((t) => t.done);
+  const allDone = list.filter((t) => t.done).length;
+  const mineOpen = list.filter((t) => !t.done && t.who === me).length;
+  const tab = (key, label) => h('button', { type: 'button', class: todoFilter === key ? 'on' : '', onclick: () => { todoFilter = key; refresh(); } }, label);
+
+  return h('div',
+    h('div.page-head',
+      h('div', h('h1', 'To-do'), h('p.muted', 'Everything to sort out for this trip, and who’s doing it.')),
+      h('div.spacer'),
+      h('div.tabs.todo-tabs', tab('all', 'Everyone'), tab('mine', `Mine${mineOpen ? ` (${mineOpen})` : ''}`))),
+    h('form.card.todo-add', { onsubmit: quickAdd }, text, whoSel, due, h('button.primary', { type: 'submit' }, icon('plus'), 'Add')),
+    list.length ? h('div.todo-progress',
+      h('div.progress', h('div', { style: { width: `${(allDone / list.length) * 100}%` } })),
+      h('span.small.muted', `${allDone} of ${list.length} done`)) : null,
+    open.length ? h('ul.card.todo-list', open.map(row))
+      : h('div.empty', h('div', icon('checklist')),
+        list.length ? (todoFilter === 'mine' ? 'Nothing assigned to you. Nice!' : 'All done. Nice work!') : 'Nothing to do yet.',
+        !list.length ? h('div', { style: { marginTop: '.8rem' } }, h('button', { onclick: starter }, icon('sparkle'), 'Add the usual pre-trip to-dos')) : null),
+    done.length ? h('details.todo-done', h('summary', `Done (${done.length})`), h('ul.card.todo-list', done.map(row))) : null);
 }
 
 // ---------------- budget ----------------

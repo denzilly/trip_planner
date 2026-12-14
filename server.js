@@ -335,6 +335,11 @@ const resources = {
   },
   ideas: { order: 'id DESC', fields: { text: 'str', notes: 'text', url: 'url' }, required: ['text'], json: ['votes'] },
   packing: { order: 'done, id', fields: { text: 'str', who: 'str', done: 'bool' }, required: ['text'] },
+  todos: {
+    order: "done, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date, id",
+    fields: { text: 'str', who: 'str', due_date: 'date', done: 'bool', notes: 'text', url: 'url' },
+    required: ['text'],
+  },
   expenses: {
     order: 'date DESC, id DESC',
     fields: { description: 'str', amount: 'num', paid_by: 'str', split_between: 'json', date: 'date', category: 'str' },
@@ -470,6 +475,7 @@ trip.put('/:resource/:id', (req, res) => {
   let data;
   try { data = clean(req.resource, req.body || {}, true); } catch (e) { return res.status(400).json({ error: e.message }); }
   if (req.table === 'items') data.updated_at = new Date().toISOString();
+  if (req.table === 'todos' && 'done' in data) data.done_by = data.done ? req.user.name : '';
   const keys = Object.keys(data);
   if (keys.length) {
     const info = db.prepare(`UPDATE ${req.table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ? AND trip_id = ?`)

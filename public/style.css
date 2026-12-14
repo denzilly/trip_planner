@@ -324,6 +324,33 @@ label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted)
 .pack-item .ghost { margin-left: auto; opacity: 0; }
 .pack-item:hover .ghost, .pack-item:focus-within .ghost { opacity: 1; }
 
+/* to-do */
+.todo-tabs { width: auto; }
+.todo-add { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+.todo-add input:not([type=date]) { flex: 1 1 260px; }
+.todo-add select, .todo-add input[type=date] { width: auto; flex: 0 0 auto; }
+.todo-progress { display: flex; align-items: center; gap: .8rem; margin: 0 .2rem 1rem; }
+.todo-progress .progress { flex: 1; }
+.todo-list { list-style: none; margin: 0; padding: .3rem 0; }
+.todo { display: flex; align-items: flex-start; gap: .75rem; padding: .7rem 1.1rem; }
+.todo + .todo { border-top: 1px dashed var(--line); }
+.todo > input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin-top: .2rem; flex: none; accent-color: var(--food-dot); cursor: pointer; }
+.todo-main { flex: 1; min-width: 0; cursor: pointer; }
+.todo-text { font-weight: 600; word-break: break-word; }
+.todo.done .todo-text { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.todo-meta { display: flex; gap: .3rem .7rem; flex-wrap: wrap; align-items: center; margin-top: .25rem; font-size: .85rem; color: var(--muted); }
+.todo-meta:empty { display: none; }
+.todo-meta .chip .icon { width: .85rem; height: .85rem; }
+.todo-meta .chip.soon { background: var(--accent-soft); color: #9a4a0b; }
+.todo-meta .chip.overdue { background: #fbe1dd; color: var(--danger); }
+.todo-who { display: inline-flex; align-items: center; gap: .35rem; }
+.todo-who .avatar { width: 1.4rem; height: 1.4rem; font-size: .7rem; border-width: 1px; }
+.todo-notes { font-size: .88rem; margin-top: .3rem; white-space: pre-wrap; color: var(--muted); }
+.todo .ghost { opacity: 0; }
+.todo:hover .ghost, .todo:focus-within .ghost { opacity: 1; }
+.todo-done { margin-top: 1rem; }
+.todo-done summary { cursor: pointer; font-weight: 600; color: var(--muted); margin: 0 .2rem .6rem; }
+
 /* ---------------- budget ---------------- */
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .65rem .5rem; border-bottom: 1px solid var(--line); font-size: .92rem; vertical-align: middle; }
@@ -399,7 +426,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .trip-hero { padding: 1.5rem 1.3rem; border-radius: 22px; }
   .day { padding: 1.1rem; scroll-margin-top: 9rem; }
   .day-jump { top: 7.4rem; }
-  .mood .tools, .pack-item .ghost { opacity: 1; }
+  .mood .tools, .pack-item .ghost, .todo .ghost { opacity: 1; }
   .idea { grid-template-columns: auto 1fr; }
   .idea > :last-child { grid-column: 1 / -1; justify-content: flex-end; }
 }

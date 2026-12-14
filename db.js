@@ -146,6 +146,22 @@ CREATE TABLE IF NOT EXISTS packing (
 );
 CREATE INDEX IF NOT EXISTS packing_trip ON packing(trip_id);
 
+-- Things to sort out before or during the trip. who = person it's assigned to ('' = anyone).
+CREATE TABLE IF NOT EXISTS todos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ${trip},
+  text TEXT NOT NULL,
+  who TEXT DEFAULT '',
+  due_date TEXT DEFAULT '',
+  done INTEGER DEFAULT 0,
+  done_by TEXT DEFAULT '',
+  notes TEXT DEFAULT '',
+  url TEXT DEFAULT '',
+  created_by TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS todos_trip ON todos(trip_id);
+
 CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ${trip},

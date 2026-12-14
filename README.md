@@ -7,6 +7,7 @@ A small self-hosted website for planning a group trip. One Docker container, one
 - **Accounts and trips**: anyone can sign up, create trips, and invite people with a link (`/join/…`). Opening the link lets them sign up or log in and join. Each person sees their own list of trips.
 - **Days** (a trip's main page): one card per day of the trip, with sections for 🏨 **Stay**, 🎟 **Activities**, 🍽 **Food** and 🔗 **Links & details**. A stay runs from check-in to check-out and shows on every night in between. Each entry can have a time, an address (links to Google Maps), a link, a booking reference and notes. Flights show on the day they depart. Everything can be exported to your calendar as `.ics`.
 - **Flights**: flight number, route, local departure and arrival times, booking reference, who's on the flight, plus a link and notes.
+- **To-do**: a shared list of things to sort out, each with an optional person and due date. Overdue and upcoming items are highlighted, a **Mine** filter shows what's assigned to you, and ticked items record who finished them.
 - **Mood board**: a masonry board of uploaded images, image links, web links and sticky notes. You can drag and drop or paste images straight onto the page.
 - **Food map**: an OpenStreetMap map of places to eat, with a status, type, price, rating and notes for each. "Plan a meal" puts a spot on a day.
 - **Ideas**: suggest ideas, vote on them, and put the winners on a day.
