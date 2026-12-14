@@ -34,6 +34,68 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 const extLink = (url, text) => (safeUrl(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text || hostOf(url)) : null);
 const mapsLink = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
+// Line icons (24x24, drawn with currentColor). Static markup only, never user data.
+const ICONS = {
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  plane: '<path d="M2 16l20-6-2-3-7 2-5-5-2 1 3 6-5 1-2-2-1 1z"/>',
+  board: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9V16h7v-2.1A6 6 0 0012 3z"/>',
+  bag: '<rect x="4" y="7" width="16" height="14" rx="2"/><path d="M9 7V4h6v3M4 13h16"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  ticket: '<path d="M3 8a2 2 0 002-2h14a2 2 0 002 2v2a2 2 0 000 4v2a2 2 0 00-2 2H5a2 2 0 00-2-2v-2a2 2 0 000-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/>',
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1H4a1 1 0 01-1-1z"/><path d="M9 21v-6h6v6"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  food: '<path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 21V3c-2.5 1-4 3.5-4 7v4h4"/>',
+  note: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h6"/>',
+  camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 011 1v11a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"/><circle cx="12" cy="13" r="4"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0112 7a4.5 4.5 0 017.5 3c0 5.4-7.5 10-7.5 10z"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
+  refresh: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
+  handshake: '<path d="M3 12l4-4 4 2 3-2 7 5-4 4-3-2-2 2-3-2-2 1z"/>',
+  wallet: '<path d="M4 7h15a1 1 0 011 1v11a1 1 0 01-1 1H5a1 1 0 01-1-1z"/><path d="M4 7l11-3v3M16 13.5h2"/>',
+  warning: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+};
+function icon(name, cls = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', `icon ${cls}`.trim());
+  svg.innerHTML = ICONS[name] || '';
+  return svg;
+}
+// Decorative wave lines for the big coloured banners
+function waves() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 420 220');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'waves');
+  svg.innerHTML = [60, 100, 140, 180].map((y) => `<path d="M0 ${y}c60-30 120 30 180 0s120-30 180 0 60 30 60 30"/>`).join('');
+  return svg;
+}
+const AVATAR_TONES = ['', 'c1', 'c2', 'c3', 'c4'];
+const avatar = (name, i = 0) => h('span.avatar', { class: AVATAR_TONES[i % AVATAR_TONES.length], title: name }, (name || '?').slice(0, 1).toUpperCase());
+
 async function api(method, url, body) {
   const opts = { method, headers: {} };
   if (body instanceof FormData) opts.body = body;
@@ -51,7 +113,7 @@ function toast(msg, ms = 2600) {
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
 }
-const run = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast('⚠️ ' + e.message, 4000); } };
+const run = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, 4000); } };
 
 // dates (all local, YYYY-MM-DD strings)
 const pad = (n) => String(n).padStart(2, '0');
@@ -74,11 +136,11 @@ function countdown(t) {
   if (!t.start_date) return '';
   const today = todayIso();
   const d = daysBetween(today, t.start_date);
-  if (d > 1) return `✈️ ${d} days to go`;
-  if (d === 1) return '✈️ Tomorrow!';
-  if (d === 0) return '🎉 Starts today';
-  if (t.end_date && today <= t.end_date) return `📍 Day ${-d + 1} of ${daysBetween(t.start_date, t.end_date) + 1}`;
-  return '📸 Been there';
+  if (d > 1) return `In ${d} days`;
+  if (d === 1) return 'Tomorrow!';
+  if (d === 0) return 'Starts today';
+  if (t.end_date && today <= t.end_date) return `Day ${-d + 1} of ${daysBetween(t.start_date, t.end_date) + 1}`;
+  return 'Been there';
 }
 
 // ---------------- state ----------------
@@ -111,7 +173,7 @@ function openModal(build, { wide } = {}) {
  *           required, placeholder, step, hint, onchange(value, inputs)}]
  * Resolves with the values object, or null when cancelled.
  */
-function formModal(title, fields, values = {}, { submitLabel = 'Save', onDelete, deleteLabel = '🗑 Delete', confirmDelete = 'Delete this?', validate } = {}) {
+function formModal(title, fields, values = {}, { submitLabel = 'Save', onDelete, deleteLabel = 'Delete', confirmDelete = 'Delete this?', validate } = {}) {
   return new Promise((resolve) => {
     let result = null;
     const close = openModal((close) => {
@@ -183,8 +245,9 @@ function renderAuth() {
   const u = state.me?.user;
   if (u) {
     box.append(
-      h('span.muted', `👋 ${u.name}`),
-      h('button.ghost', { onclick: run(async () => { await api('POST', '/api/logout'); location.hash = '#/'; location.reload(); }) }, 'Log out'));
+      avatar(u.name),
+      h('div.who', h('strong', u.name),
+        h('button.ghost', { onclick: run(async () => { await api('POST', '/api/logout'); location.hash = '#/'; location.reload(); }) }, 'Log out')));
   }
 }
 
@@ -216,7 +279,7 @@ async function authPage(inviteCode) {
         if (invite && !invite.error) {
           const r = await api('POST', `/api/join/${encodeURIComponent(inviteCode)}`);
           history.replaceState(null, '', `#/t/${r.id}`);
-          toast('Welcome aboard! 🎉');
+          toast('Welcome aboard!');
         }
         await boot();
       } catch (ex) { err.textContent = ex.message; }
@@ -228,18 +291,18 @@ async function authPage(inviteCode) {
       ? h('div.card.invite-card',
         h('div.small.muted', 'You’re invited to'),
         h('h2', invite.name),
-        h('div.muted', [invite.destination && `📍 ${invite.destination}`, invite.start_date && `🗓 ${fmtRange(invite.start_date, invite.end_date)}`].filter(Boolean).join('  ·  ')),
+        h('div.muted', [invite.destination, invite.start_date && fmtRange(invite.start_date, invite.end_date)].filter(Boolean).join('  ·  ')),
         invite.members?.length ? h('div.small', { style: { marginTop: '.4rem' } }, `Going: ${invite.members.join(', ')}`) : null)
-      : invite?.error ? h('div.card.invite-card', h('strong', '⚠️ '), invite.error) : null,
+      : invite?.error ? h('div.card.invite-card', invite.error) : null,
     h('div.card',
-      h('h1', '🧭 Trip Planner'),
+      h('div.login-brand', h('span.logo', icon('compass')), h('h1', 'Trip Planner')),
       h('p.muted', invite && !invite.error ? 'Create an account (or log in) to join the trip.' : 'Plan trips together: days, stays, food, flights and more.'),
       form));
 }
 
 // ---------------- router ----------------
 const tripRoutes = { '': days, flights, mood: moodBoard, food: foodMap, ideas, packing, budget };
-const tripNav = [['', '🗓 Days'], ['flights', '✈️ Flights'], ['mood', '🎨 Mood'], ['food', '🍜 Food map'], ['ideas', '💡 Ideas'], ['packing', '🧳 Packing'], ['budget', '💸 Budget']];
+const tripNav = [['', 'Days', 'calendar'], ['flights', 'Flights', 'plane'], ['mood', 'Mood board', 'board'], ['food', 'Food map', 'pin'], ['ideas', 'Ideas', 'bulb'], ['packing', 'Packing', 'bag'], ['budget', 'Budget', 'coin']];
 let cleanup = null;
 
 async function render() {
@@ -247,10 +310,11 @@ async function render() {
   const nav = $('#nav');
   if (cleanup) { cleanup(); cleanup = null; }
   renderAuth();
+  document.body.classList.toggle('signed-out', !state.me?.user);
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   try {
     if (!state.me?.user) {
-      nav.hidden = true; state.tid = null;
+      nav.replaceChildren(); state.tid = null;
       document.title = 'Trip Planner';
       view.replaceChildren(await authPage(parts[0] === 'join' ? parts[1] : null));
       return;
@@ -262,21 +326,23 @@ async function render() {
       state.trip = await api('GET', T());
       const page = parts[2] || '';
       const fn = tripRoutes[page] || days;
-      nav.hidden = false;
       nav.replaceChildren(
+        h('a.nav-link.nav-back', { href: '#/' }, icon('back'), 'All trips'),
+        h('div.nav-label', 'This trip'),
         h('a.nav-trip', { href: R(), title: state.trip.name }, state.trip.name),
-        ...tripNav.map(([p, label]) => h('a', { href: R(p), class: p === page ? 'active' : '' }, label)));
+        ...tripNav.map(([p, label, ic]) => h('a.nav-link', { href: R(p), class: p === page ? 'active' : '', 'aria-current': p === page ? 'page' : null }, icon(ic), label)));
       document.title = `${state.trip.name} · Trip Planner`;
       const el = await fn();
       view.replaceChildren(el);
       if (el._mounted) cleanup = el._mounted() || null;
       return;
     }
-    nav.hidden = true; state.tid = null; state.trip = null;
+    state.tid = null; state.trip = null;
+    nav.replaceChildren(h('a.nav-link.active', { href: '#/', 'aria-current': 'page' }, icon('grid'), 'My trips'));
     document.title = 'Trip Planner';
     view.replaceChildren(parts[0] === 'join' && parts[1] ? await joinPage(parts[1]) : await tripsPage());
   } catch (e) {
-    view.replaceChildren(h('div.empty', '⚠️ ', e.message, h('div', { style: { marginTop: '1rem' } }, h('a', { href: '#/' }, '← Back to my trips'))));
+    view.replaceChildren(h('div.empty', h('div', icon('warning')), e.message, h('div', { style: { marginTop: '1rem' } }, h('a', { href: '#/' }, 'Back to my trips'))));
   }
 }
 const refresh = () => softRefresh();
@@ -334,21 +400,21 @@ async function tripsPage() {
     location.hash = `#/join/${m[1]}`;
   };
   const card = (t) => h('a.card.trip-card', { href: `#/t/${t.id}` },
-    h('div.trip-banner', h('div.trip-name', t.name), countdown(t) && h('span.countdown', countdown(t))),
+    h('div.trip-banner', waves(), countdown(t) && h('span.countdown', countdown(t)), h('div.trip-name', t.name)),
     h('div.trip-info',
-      t.destination && h('div', '📍 ', t.destination),
-      h('div', '🗓 ', fmtRange(t.start_date, t.end_date)),
-      h('div.small.muted', `👥 ${t.member_names || ''}`)));
+      t.destination && h('div', icon('pin'), t.destination),
+      h('div', icon('calendar'), fmtRange(t.start_date, t.end_date)),
+      h('div.small.muted', icon('users'), t.member_names || '')));
 
   return h('div',
     h('div.page-head',
       h('div', h('h1', 'My trips'), h('p.muted', 'Trips you’ve created or joined.')),
       h('div.spacer'),
-      h('button.primary', { onclick: create }, '＋ New trip')),
+      h('button.primary', { onclick: create }, icon('plus'), 'New trip')),
     trips.length ? h('div.trip-grid', trips.map(card))
-      : h('div.empty', h('div', { style: { fontSize: '2.5rem' } }, '🧳'), h('p', 'No trips yet.'), h('button.primary', { onclick: create }, '＋ Plan your first trip')),
+      : h('div.empty', { style: { marginBottom: '1.5rem' } }, h('div', icon('compass')), h('p', 'No trips yet.'), h('button.primary', { onclick: create }, icon('plus'), 'Plan your first trip')),
     h('form.card.join-box', { onsubmit: join },
-      h('div', h('strong', 'Joining someone else’s trip?'), h('div.small.muted', 'Open the invite link they sent you, or paste it here.')),
+      h('div', h('h2', { style: { margin: 0 } }, 'Joining someone else’s trip?'), h('div.small.muted', 'Open the invite link they sent you, or paste it here.')),
       h('div.row', { style: { flexWrap: 'nowrap' } }, joinInput, h('button', { type: 'submit' }, 'Join'))));
 }
 
@@ -359,10 +425,10 @@ async function joinPage(code) {
     h('div.card.invite-card',
       h('div.small.muted', 'You’re invited to'),
       h('h2', t.name),
-      h('div.muted', [t.destination && `📍 ${t.destination}`, t.start_date && `🗓 ${fmtRange(t.start_date, t.end_date)}`].filter(Boolean).join('  ·  ')),
+      h('div.muted', [t.destination, t.start_date && fmtRange(t.start_date, t.end_date)].filter(Boolean).join('  ·  ')),
       t.members?.length ? h('div.small', { style: { margin: '.4rem 0 1rem' } }, `Going: ${t.members.join(', ')}`) : null,
       h('div.row',
-        h('button.primary', { onclick: run(async () => { const r = await api('POST', `/api/join/${encodeURIComponent(code)}`); toast(`Welcome aboard! 🎉`); location.hash = `#/t/${r.id}`; }) }, '✅ Join this trip'),
+        h('button.primary', { onclick: run(async () => { const r = await api('POST', `/api/join/${encodeURIComponent(code)}`); toast('Welcome aboard!'); location.hash = `#/t/${r.id}`; }) }, icon('check'), 'Join this trip'),
         h('a.btn', { href: '#/' }, 'Not now'))));
 }
 
@@ -376,7 +442,7 @@ async function editTrip() {
   ], t, {
     validate: checkTripDates,
     onDelete: isOwner() ? run(async () => { await api('DELETE', T()); toast('Trip deleted'); location.hash = '#/'; }) : null,
-    deleteLabel: '🗑 Delete trip',
+    deleteLabel: 'Delete trip',
     confirmDelete: `Delete “${t.name}” and everything in it for everyone? This can’t be undone.`,
   });
   if (!v) return;
@@ -393,18 +459,18 @@ function inviteModal() {
       const link = `${location.origin}/join/${t.invite_code}`;
       const linkInput = h('input', { value: link, readOnly: true, onfocus: (e) => e.target.select() });
       body.replaceChildren(
-        h('h2', '👥 People on this trip'),
+        h('h2', 'People on this trip'),
         h('p.muted', 'Send this link to anyone you want to bring along. They’ll create an account (or log in) and join.'),
         h('div.row', { style: { flexWrap: 'nowrap' } }, linkInput,
-          h('button.primary', { type: 'button', onclick: run(async () => { await navigator.clipboard.writeText(link); toast('Link copied 📋'); }) }, 'Copy')),
+          h('button.primary', { type: 'button', onclick: run(async () => { await navigator.clipboard.writeText(link); toast('Link copied'); }) }, icon('copy'), 'Copy')),
         isOwner() ? h('div.small', { style: { marginTop: '.4rem' } },
           h('a', { href: '#', onclick: run(async (e) => {
             e.preventDefault();
             if (!confirm('Make a new link? The old one will stop working (people already in the trip stay in).')) return;
             state.trip = await mutate('POST', T('/invite')); paint();
-          }) }, '↻ Make a new link')) : null,
+          }) }, 'Make a new link')) : null,
         h('ul.members', t.members.map((m) => h('li',
-          h('span.avatar', m.name.slice(0, 1).toUpperCase()), h('span', m.name), m.role === 'owner' ? h('span.chip', 'owner') : null,
+          avatar(m.name, t.members.indexOf(m)), h('span', m.name), m.role === 'owner' ? h('span.chip', 'owner') : null,
           m.id === state.me.user.id ? h('span.small.muted', '(you)') : null,
           h('div.spacer'),
           isOwner() && m.id !== state.me.user.id ? h('button.ghost.danger', {
@@ -432,13 +498,14 @@ function inviteModal() {
 
 // ---------------- days (the trip's main page) ----------------
 const KINDS = {
-  stay: { icon: '🏨', label: 'Stay', add: 'Add a stay' },
-  activity: { icon: '🎟', label: 'Activities', add: 'Add an activity' },
-  food: { icon: '🍽', label: 'Food', add: 'Plan a meal' },
-  info: { icon: '🔗', label: 'Links & details', add: 'Add a link or detail' },
+  stay: { label: 'Stay', add: 'Add a stay' },
+  activity: { label: 'Activities', add: 'Add an activity' },
+  food: { label: 'Food', add: 'Plan a meal' },
+  info: { label: 'Links & details', add: 'Add a link or detail' },
 };
-const ACT_TYPES = { activity: '🎟', sight: '🏛', tour: '🧭', museum: '🖼', nature: '🌲', beach: '🏖', sport: '🚴', shopping: '🛍', nightlife: '🍸', travel: '🚆', rest: '😴', other: '📌' };
-const MEALS = { breakfast: '🥐 Breakfast', lunch: '🥪 Lunch', dinner: '🍝 Dinner', snack: '🍦 Snack', drinks: '🍷 Drinks', other: '🍴 Other' };
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const ACT_TYPES = ['activity', 'sight', 'tour', 'museum', 'nature', 'beach', 'sport', 'shopping', 'nightlife', 'travel', 'rest', 'other'];
+const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', drinks: 'Drinks', other: 'Other' };
 const MEAL_ORDER = Object.keys(MEALS);
 
 function itemFields(kind, dateOptions, places = []) {
@@ -497,7 +564,7 @@ function itemFields(kind, dateOptions, places = []) {
   return [
     { name: 'title', label: 'What', required: true, full: true, placeholder: 'e.g. Sunset at the Miradouro' },
     dayField('date', 'Day'),
-    { name: 'category', label: 'Type', type: 'select', options: Object.entries(ACT_TYPES).map(([k, e]) => [k, `${e} ${k}`]) },
+    { name: 'category', label: 'Type', type: 'select', options: ACT_TYPES.map((k) => [k, cap(k)]) },
     { name: 'time', label: 'Start', type: 'time' }, { name: 'end_time', label: 'End', type: 'time' },
     common.location,
     { name: 'url', label: 'Link (tickets, info)', type: 'url', placeholder: 'https://' },
@@ -551,20 +618,20 @@ async function days() {
       h('div.entry-title', it.title),
       sub && h('div.entry-sub', sub),
       !brief && (it.location || it.url || it.booking_ref) && h('div.meta', { onclick: (e) => e.stopPropagation() },
-        it.location && h('a', { href: mapsLink(it.location), target: '_blank', rel: 'noopener noreferrer' }, '📍 ', it.location),
-        it.url && h('span', '🔗 ', extLink(it.url)),
-        it.booking_ref && h('span.chip', '🎫 ', it.booking_ref)),
+        it.location && h('a', { href: mapsLink(it.location), target: '_blank', rel: 'noopener noreferrer' }, icon('pin'), it.location),
+        it.url && h('span', icon('link'), extLink(it.url)),
+        it.booking_ref && h('span.chip', icon('ticket'), it.booking_ref)),
       !brief && it.notes && h('div.notes', it.notes)));
 
   const section = (kind, date, entries) => h('div.sec', { class: `sec-${kind}` },
-    h('div.sec-head', h('span', `${KINDS[kind].icon} ${KINDS[kind].label}`), h('div.spacer'),
-      h('button.ghost.add', { title: KINDS[kind].add, onclick: run(async () => { if (await addItem(kind, date)) refresh(); }) }, '＋')),
-    entries.length ? h('ul.entries', entries) : h('div.sec-empty', { onclick: run(async () => { if (await addItem(kind, date)) refresh(); }) }, KINDS[kind].add));
+    h('div.sec-head', h('span.sec-dot'), h('span', KINDS[kind].label), h('div.spacer'),
+      h('button.add', { title: KINDS[kind].add, 'aria-label': KINDS[kind].add, onclick: run(async () => { if (await addItem(kind, date)) refresh(); }) }, icon('plus'))),
+    entries.length ? h('ul.entries', entries) : h('button.sec-empty', { type: 'button', onclick: run(async () => { if (await addItem(kind, date)) refresh(); }) }, KINDS[kind].add));
 
   const flightChip = (f, date) => {
     const arriving = f.depart_date !== date;
     return h('a.flight-chip', { href: R('flights') },
-      '✈️ ', h('strong', [f.airline, f.flight_no].filter(Boolean).join(' ') || 'Flight'), ' ',
+      icon('plane'), h('strong', [f.airline, f.flight_no].filter(Boolean).join(' ') || 'Flight'),
       `${f.from_place} → ${f.to_place}`,
       arriving ? ` · arrives ${f.arrive_time || ''}` : f.depart_time ? ` · ${f.depart_time}${f.arrive_time ? '–' + f.arrive_time : ''}` : '');
   };
@@ -588,9 +655,9 @@ async function days() {
 
     return h('section.card.day', { class: date === today ? 'today' : '', id: `d-${date}` },
       h('div.day-head',
-        h('span.day-num', n >= 0 ? `Day ${n + 1}` : '✦'),
-        h('div', { style: { flex: 1, minWidth: 0 } },
-          h('div.small.muted', fmtLong(date), date === today ? ' · today' : '', n < 0 ? ' · outside trip dates' : ''),
+        h('span.day-num', n >= 0 ? [h('small', 'Day'), h('b', n + 1)] : [h('small', 'Extra'), h('b', '+')]),
+        h('div', { style: { flex: 1, minWidth: '220px' } },
+          h('div.day-date', fmtLong(date), date === today ? ' · today' : '', n < 0 ? ' · outside trip dates' : ''),
           h('div.day-title', h('input', {
             value: note.title || '', placeholder: 'Give this day a name… (e.g. Beach day)', 'aria-label': 'Day name',
             onchange: run(async (e) => { await mutate('PUT', T(`/days/${date}`), { title: e.target.value, notes: note.notes || '' }); toast('Saved'); }),
@@ -599,36 +666,36 @@ async function days() {
       h('div.day-body',
         section('stay', date, stayEntries),
         section('activity', date, on('activity').map((it) => entry(it, { lead: timeLabel(it) || 'Anytime', sub: null }))),
-        section('food', date, food.map((it) => entry(it, { lead: MEALS[it.category]?.split(' ')[1] || 'Meal', sub: it.time || null }))),
+        section('food', date, food.map((it) => entry(it, { lead: [MEALS[it.category] || 'Meal', it.time].filter(Boolean).join(' · ') }))),
         section('info', date, on('info').map((it) => entry(it, { lead: it.time || '' })))));
   };
 
   const cd = countdown(t);
   const hero = h('section.trip-hero',
+    waves(),
     h('div.hero-main',
+      h('div.hero-tags',
+        cd && h('span.countdown', cd),
+        t.destination && h('span', icon('pin'), t.destination)),
       h('h1', t.name),
       h('div.hero-meta',
-        t.destination && h('span', '📍 ', t.destination),
-        h('span', '🗓 ', fmtRange(t.start_date, t.end_date), tripDates.length ? ` · ${tripDates.length} days` : ''),
-        cd && h('span.countdown', cd)),
-      h('div.hero-people',
-        t.members.map((m) => h('span.avatar', { title: m.name }, m.name.slice(0, 1).toUpperCase())),
-        h('span.small', t.members.map((m) => m.name).join(', ')))),
+        h('span', fmtRange(t.start_date, t.end_date), tripDates.length ? ` · ${tripDates.length} days` : ''),
+        h('span.hero-people', { title: t.members.map((m) => m.name).join(', ') }, t.members.map((m, i) => avatar(m.name, i))))),
     h('div.hero-actions',
-      h('button', { onclick: inviteModal }, '👥 Invite'),
-      h('button', { onclick: run(editTrip) }, '✏️ Edit trip'),
-      h('a.btn', { href: T('/calendar.ics'), title: 'Download everything as a calendar file' }, '📅 .ics')));
+      h('button.primary', { onclick: inviteModal }, icon('users'), 'Invite people'),
+      h('button', { onclick: run(editTrip) }, icon('edit'), 'Edit trip'),
+      h('a.btn', { href: T('/calendar.ics'), title: 'Download everything as a calendar file (.ics)' }, icon('download'), 'Add to calendar')));
 
   const jump = dates.length > 3 ? h('div.day-jump', dates.map((d) => h('button', {
     class: d === today ? 'on' : '', onclick: () => $(`#d-${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  }, tripDates.includes(d) ? `${tripDates.indexOf(d) + 1}` : '✦', h('span', fmtShort(d))))) : null;
+  }, tripDates.includes(d) ? `${tripDates.indexOf(d) + 1}` : '+', h('span', fmtDay(d).replace(/,/g, ''))))) : null;
 
   const el = h('div',
     hero,
-    t.notes ? h('details.card.trip-notes', h('summary', '📝 Trip notes'), h('div.notes-text', t.notes)) : null,
+    t.notes ? h('details.card.trip-notes', h('summary', icon('note'), 'Trip notes'), h('div.notes-text', t.notes)) : null,
     jump,
     dates.length ? h('div.days', dates.map(dayCard))
-      : h('div.empty', 'This trip has no dates yet. ', h('button', { onclick: run(editTrip) }, 'Set dates')));
+      : h('div.empty', h('p', 'This trip has no dates yet.'), h('button.primary', { onclick: run(editTrip) }, 'Set dates')));
   el._mounted = () => { if (dates.includes(today) && !state.scrolledTo) { state.scrolledTo = true; $(`#d-${today}`)?.scrollIntoView({ block: 'start' }); } };
   return el;
 }
@@ -679,26 +746,26 @@ async function flights() {
     const arrDate = f.arrive_date && f.arrive_date !== f.depart_date ? f.arrive_date : null;
     const everyone = f.travellers.length && people().length && people().every((p) => f.travellers.includes(p));
     return h('div.card.flight', { onclick: edit(f), title: 'Click to edit' },
-      h('div.flight-date', h('div.fd-day', fmtDay(f.depart_date)), label(f) && h('span.chip', label(f))),
+      h('div.flight-date', label(f) && h('span.chip', label(f)), h('div.fd-day', fmtDay(f.depart_date))),
       h('div.flight-route',
         h('div.fr-end', h('div.fr-time', f.depart_time || '—'), h('div.fr-place', f.from_place)),
-        h('div.fr-line', h('span', '✈')),
+        h('div.fr-line', icon('plane')),
         h('div.fr-end', h('div.fr-time', f.arrive_time || '—', arrDate && h('sup', `+${daysBetween(f.depart_date, arrDate)}`)), h('div.fr-place', f.to_place))),
       h('div.flight-info',
         h('div.fi-no', [f.airline, f.flight_no].filter(Boolean).join(' ') || 'Flight'),
-        f.booking_ref && h('div', h('span.chip', '🎫 ', f.booking_ref)),
-        f.travellers.length ? h('div.small.muted', '👥 ', everyone ? 'Everyone' : f.travellers.join(', ')) : null,
-        f.url && h('div.small', { onclick: (e) => e.stopPropagation() }, '🔗 ', extLink(f.url)),
+        f.booking_ref && h('div', h('span.chip', icon('ticket'), f.booking_ref)),
+        f.travellers.length ? h('div.small.muted', icon('users'), everyone ? 'Everyone' : f.travellers.join(', ')) : null,
+        f.url && h('div.small', { onclick: (e) => e.stopPropagation() }, icon('link'), extLink(f.url)),
         f.notes && h('div.small.notes', f.notes)));
   };
 
   return h('div',
     h('div.page-head',
-      h('div', h('h1', '✈️ Flights'), h('p.muted', 'All the flights for this trip, with booking references and who’s on them. Times are local.')),
+      h('div', h('h1', 'Flights'), h('p.muted', 'All the flights for this trip, with booking references and who’s on them. Times are local.')),
       h('div.spacer'),
-      h('button.primary', { onclick: add }, '＋ Add flight')),
+      h('button.primary', { onclick: add }, icon('plus'), 'Add flight')),
     list.length ? h('div.flights', list.map(card))
-      : h('div.empty', 'No flights yet. ', h('button', { onclick: add }, '＋ Add the first one')));
+      : h('div.empty', h('div', icon('plane')), h('p', 'No flights yet.'), h('button.primary', { onclick: add }, icon('plus'), 'Add the first one')));
 }
 
 // ---------------- mood board ----------------
@@ -711,7 +778,7 @@ async function moodBoard() {
     imgs.forEach((f) => fd.append('images', f));
     toast(`Uploading ${imgs.length} image${imgs.length > 1 ? 's' : ''}…`, 10000);
     await mutate('POST', T('/mood/upload'), fd);
-    toast('Added to the board ✨');
+    toast('Added to the board');
     refresh();
   });
   const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: (e) => uploadFiles(e.target.files) });
@@ -719,7 +786,7 @@ async function moodBoard() {
   const addNote = run(async () => {
     const v = await formModal('Add a note', [
       { name: 'text', label: 'Note', type: 'textarea', required: true, placeholder: 'Vibes, quotes, must-dos…' },
-      { name: 'color', label: 'Colour', type: 'color', default: '#fde68a' },
+      { name: 'color', label: 'Colour', type: 'color', default: '#fad9be' },
     ]);
     if (!v) return;
     await mutate('POST', T('/mood'), { kind: 'note', ...v });
@@ -748,27 +815,27 @@ async function moodBoard() {
   const lightbox = (src) => { const lb = h('div.lightbox', { onclick: () => lb.remove() }, h('img', { src })); document.body.append(lb); };
 
   const tile = (m) => {
-    const tools = h('div.tools', h('button.ghost', { onclick: edit(m), title: 'Edit' }, '✏️'), h('button.ghost', { onclick: del(m), title: 'Remove' }, '🗑'));
+    const tools = h('div.tools', h('button', { onclick: edit(m), title: 'Edit', 'aria-label': 'Edit' }, icon('edit')), h('button', { onclick: del(m), title: 'Remove', 'aria-label': 'Remove' }, icon('trash')));
     const by = h('span.by', m.created_by || '');
     if (m.kind === 'image' || m.kind === 'imageurl') {
       const src = m.kind === 'image' ? `/uploads/${encodeURIComponent(m.image)}` : safeUrl(m.url);
       if (!src) return null;
       return h('div.mood', tools, h('img', { src, loading: 'lazy', alt: m.text || '', onclick: () => lightbox(src), referrerpolicy: 'no-referrer' }), m.text && h('div.cap', m.text));
     }
-    if (m.kind === 'link') return h('div.mood.link', tools, extLink(m.url, `🔗 ${hostOf(m.url)}`), m.text && h('div.cap', m.text), by);
+    if (m.kind === 'link') return h('div.mood.link', tools, safeUrl(m.url) && h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), hostOf(m.url)), m.text && h('div.cap', m.text), by);
     return h('div.mood.note', { style: { background: m.color } }, tools, m.text, by);
   };
 
   const el = h('div',
     h('div.page-head',
-      h('div', h('h1', '🎨 Mood board'), h('p.muted', 'Drop or paste images anywhere on this page. Notes and links welcome too.')),
+      h('div', h('h1', 'Mood board'), h('p.muted', 'Drop or paste images anywhere on this page. Notes and links welcome too.')),
       h('div.spacer'),
       h('div.row',
         fileInput,
-        h('button.primary', { onclick: () => fileInput.click() }, '📷 Upload images'),
-        h('button', { onclick: addUrl }, '🔗 Add link'),
-        h('button', { onclick: addNote }, '📝 Add note'))),
-    items.length ? h('div.masonry', items.map(tile)) : h('div.empty', 'Nothing here yet. Start pinning inspiration!'));
+        h('button.primary', { onclick: () => fileInput.click() }, icon('camera'), 'Upload images'),
+        h('button', { onclick: addUrl }, icon('link'), 'Add link'),
+        h('button', { onclick: addNote }, icon('note'), 'Add note'))),
+    items.length ? h('div.masonry', items.map(tile)) : h('div.empty', h('div', icon('board')), 'Nothing here yet. Start pinning inspiration!'));
 
   el._mounted = () => {
     let depth = 0;
@@ -793,8 +860,8 @@ async function moodBoard() {
 }
 
 // ---------------- food map ----------------
-const FOOD_CATS = { restaurant: '🍽', cafe: '☕', bar: '🍷', 'street food': '🌮', bakery: '🥐', dessert: '🍦', market: '🧺', 'fine dining': '🥂', other: '📍' };
-const STATUS = { want: ['Want to try', '#f59e0b'], booked: ['Booked', '#3b82f6'], been: ['Been there', '#16a34a'], skip: ['Not for us', '#9ca3af'] };
+const FOOD_CATS = ['restaurant', 'cafe', 'bar', 'street food', 'bakery', 'dessert', 'market', 'fine dining', 'other'];
+const STATUS = { want: ['Want to try', '#e06d1f'], booked: ['Booked', '#3a7ca5'], been: ['Been there', '#4e8a3a'], skip: ['Not for us', '#9a8f7e'] };
 const PRICES = ['', '€', '€€', '€€€', '€€€€'];
 
 async function geocode(q) {
@@ -823,7 +890,7 @@ async function foodMap() {
 
   const fields = [
     { name: 'name', label: 'Name', required: true, full: true },
-    { name: 'category', label: 'Type', type: 'select', options: Object.entries(FOOD_CATS).map(([k, e]) => [k, `${e} ${k}`]) },
+    { name: 'category', label: 'Type', type: 'select', options: FOOD_CATS.map((k) => [k, cap(k)]) },
     { name: 'status', label: 'Status', type: 'select', options: Object.entries(STATUS).map(([k, [l]]) => [k, l]) },
     { name: 'price', label: 'Price', type: 'select', options: PRICES.map((p) => [p, p || '—']) },
     { name: 'rating', label: 'Rating', type: 'stars' },
@@ -848,7 +915,7 @@ async function foodMap() {
     if (v) await save(v, id);
   });
   const planMeal = (p) => run(async () => {
-    if (await addItem('food', state.trip.start_date || todayIso(), { title: p.name, location: p.address || `${p.lat}, ${p.lng}`, url: p.url || '' })) toast('Added to the day plan 🍽');
+    if (await addItem('food', state.trip.start_date || todayIso(), { title: p.name, location: p.address || `${p.lat}, ${p.lng}`, url: p.url || '' })) toast('Added to the day plan');
   });
 
   const stopPicking = () => { picking = false; banner.hidden = true; mapEl.classList.remove('picking'); };
@@ -875,7 +942,7 @@ async function foodMap() {
     });
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     banner.replaceChildren(
-      h('div.row', h('strong', '📍 Click the map where it is, or search:'), h('div.spacer'), h('button.ghost', { onclick: stopPicking }, '✕ Cancel')),
+      h('div.row', h('strong', 'Click the map where it is, or search:'), h('div.spacer'), h('button.ghost', { onclick: stopPicking }, icon('x'), 'Cancel')),
       h('div.row', { style: { marginTop: '.5rem', flexWrap: 'nowrap' } }, q, h('button', { onclick: go }, 'Search')),
       results);
     banner.hidden = false;
@@ -884,8 +951,8 @@ async function foodMap() {
 
   const visible = () => places.filter((p) => filters.status.has(p.status) && (!filters.cat || p.category === filters.cat));
   const popup = (p) => h('div',
-    h('div.pn', `${FOOD_CATS[p.category] || '📍'} `, p.name),
-    h('div.small.muted', STATUS[p.status]?.[0] || p.status, p.price ? ` · ${p.price}` : ''),
+    h('div.pn', p.name),
+    h('div.small.muted', [cap(p.category || 'other'), STATUS[p.status]?.[0] || p.status, p.price].filter(Boolean).join(' · ')),
     p.rating ? h('div.stars', '★'.repeat(p.rating) + '☆'.repeat(5 - p.rating)) : null,
     p.notes && h('div', { style: { margin: '.3rem 0', whiteSpace: 'pre-wrap' } }, p.notes),
     h('div.row', { style: { gap: '.6rem' } },
@@ -899,7 +966,7 @@ async function foodMap() {
     layer.clearLayers();
     const markers = {};
     for (const p of vis) {
-      const color = STATUS[p.status]?.[1] || '#6b7280';
+      const color = STATUS[p.status]?.[1] || '#9a8f7e';
       const m = L.circleMarker([p.lat, p.lng], { radius: selected === p.id ? 11 : 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95 })
         .bindPopup(() => popup(p)).bindTooltip(p.name, { direction: 'top', offset: [0, -6] });
       m.on('click', () => { selected = p.id; highlight(); });
@@ -913,13 +980,14 @@ async function foodMap() {
     },
     h('div.row', { style: { flexWrap: 'nowrap' } },
       h('span.dot', { style: { background: STATUS[p.status]?.[1] } }),
-      h('span.name', `${FOOD_CATS[p.category] || '📍'} `, p.name),
+      h('span.name', p.name),
       h('div.spacer'),
       p.price && h('span.chip', p.price)),
+    h('div.small.muted', cap(p.category || 'other')),
     p.rating ? h('div.stars.small', '★'.repeat(p.rating)) : null,
     p.notes && h('div.small.muted', { style: { marginTop: '.2rem' } }, p.notes.length > 110 ? p.notes.slice(0, 110) + '…' : p.notes),
     h('div.small.muted', { style: { marginTop: '.25rem' } }, `added by ${p.created_by || '?'}`)))
-      : [h('div.empty', places.length ? 'No places match the filters.' : 'No food spots yet. Hit “Add place”!')]));
+      : [h('div.empty', places.length ? 'No places match the filters.' : 'No food spots yet. Hit “Add place”.')]));
     draw.markers = markers;
   }
   function highlight() {
@@ -928,17 +996,17 @@ async function foodMap() {
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  const statusChecks = Object.entries(STATUS).map(([k, [l, c]]) => h('label.row', { style: { gap: '.3rem', fontWeight: 500, color: 'var(--ink)', margin: 0 } },
+  const statusChecks = Object.entries(STATUS).map(([k, [l, c]]) => h('label',
     h('input', { type: 'checkbox', checked: true, onchange: (e) => { e.target.checked ? filters.status.add(k) : filters.status.delete(k); draw(); } }),
     h('span.dot', { style: { background: c } }), l));
   const catSel = h('select', { style: { width: 'auto' }, onchange: (e) => { filters.cat = e.target.value; draw(); } },
-    h('option', { value: '' }, 'All types'), Object.entries(FOOD_CATS).map(([k, e]) => h('option', { value: k }, `${e} ${k}`)));
+    h('option', { value: '' }, 'All types'), FOOD_CATS.map((k) => h('option', { value: k }, cap(k))));
 
   const el = h('div',
     h('div.page-head',
-      h('div', h('h1', '🍜 Food map'), h('p.muted', 'Everywhere we want to eat. Use “Plan a meal” to put a spot on a day.')),
+      h('div', h('h1', 'Food map'), h('p.muted', 'Everywhere we want to eat. Use “Plan a meal” to put a spot on a day.')),
       h('div.spacer'),
-      h('button.primary', { onclick: () => (picking ? stopPicking() : startPicking()) }, '＋ Add place')),
+      h('button.primary', { onclick: () => (picking ? stopPicking() : startPicking()) }, icon('plus'), 'Add place')),
     h('div.toolbar', h('div.legend', statusChecks), h('div.spacer'), catSel),
     banner,
     h('div.food', mapEl, list));
@@ -983,26 +1051,26 @@ async function ideas() {
   });
   const vote = (i) => run(async () => { await mutate('POST', T(`/ideas/${i.id}/vote`)); refresh(); });
   const plan = (i) => run(async () => {
-    if (await addItem('activity', state.trip.start_date || todayIso(), { title: i.text, notes: i.notes, url: i.url })) toast('Added to the day plan 🗓');
+    if (await addItem('activity', state.trip.start_date || todayIso(), { title: i.text, notes: i.notes, url: i.url })) toast('Added to the day plan');
   });
 
   return h('div',
     h('div.page-head',
-      h('div', h('h1', '💡 Ideas'), h('p.muted', 'Throw ideas in, vote on them, and put the winners on a day.')),
+      h('div', h('h1', 'Ideas'), h('p.muted', 'Throw ideas in, vote on them, and put the winners on a day.')),
       h('div.spacer'),
-      h('button.primary', { onclick: add }, '＋ New idea')),
+      h('button.primary', { onclick: add }, icon('plus'), 'New idea')),
     list.length ? h('div.ideas', list.map((i) => h('div.card.idea',
-      h('button.vote', { class: i.votes.includes(me) ? 'on' : '', onclick: vote(i), title: i.votes.join(', ') || 'No votes yet' },
-        h('span', '👍'), h('span.n', i.votes.length)),
+      h('button.vote', { class: i.votes.includes(me) ? 'on' : '', onclick: vote(i), title: i.votes.join(', ') || 'No votes yet', 'aria-label': `Vote (${i.votes.length})`, 'aria-pressed': String(i.votes.includes(me)) },
+        icon('heart'), h('span.n', i.votes.length)),
       h('div',
-        h('div', { style: { fontWeight: 600 } }, i.text),
+        h('div.idea-title', i.text),
         i.notes && h('div.small', { style: { whiteSpace: 'pre-wrap', marginTop: '.2rem' } }, i.notes),
         h('div.small.muted', { style: { marginTop: '.25rem' } },
           `by ${i.created_by || '?'}`, i.votes.length ? ` · liked by ${i.votes.join(', ')}` : '', i.url ? ' · ' : '', extLink(i.url))),
       h('div.row', { style: { gap: '.1rem' } },
-        h('button.ghost', { onclick: plan(i), title: 'Put on a day' }, '🗓'),
-        h('button.ghost', { onclick: edit(i), title: 'Edit' }, '✏️')))))
-      : h('div.empty', 'No ideas yet. What would make this trip unforgettable?'));
+        h('button', { onclick: plan(i), title: 'Put on a day' }, icon('calendar'), 'Put on a day'),
+        h('button.ghost', { onclick: edit(i), title: 'Edit', 'aria-label': 'Edit' }, icon('edit'))))))
+      : h('div.empty', h('div', icon('bulb')), 'No ideas yet. What would make this trip unforgettable?'));
 }
 
 // ---------------- packing ----------------
@@ -1025,12 +1093,13 @@ async function packing() {
     });
     const done = its.filter((i) => i.done).length;
     return h('div.card',
-      h('div.row', h('h3', { style: { margin: 0 } }, who ? `🎒 ${who}` : '🧳 Shared'), h('div.spacer'), h('span.chip', `${done}/${its.length}`)),
-      h('div.progress', { style: { margin: '.5rem 0 .6rem' } }, h('div', { style: { width: `${its.length ? (done / its.length) * 100 : 0}%` } })),
+      h('div.pack-head', who ? avatar(who, groups.indexOf(who) - 1) : h('span.logo', { style: { width: '2rem', height: '2rem', background: 'var(--sea)', color: 'var(--sea-ink)' } }, icon('bag')),
+        h('h3', who || 'Shared'), h('div.spacer'), h('span.chip', `${done}/${its.length}`)),
+      h('div.progress', { style: { margin: '.7rem 0 .7rem' } }, h('div', { style: { width: `${its.length ? (done / its.length) * 100 : 0}%` } })),
       its.length ? its.map((i) => h('label.pack-item', { class: i.done ? 'done' : '' },
         h('input', { type: 'checkbox', checked: !!i.done, onchange: toggle(i) }),
         h('span', i.text),
-        h('button.ghost', { type: 'button', onclick: del(i), title: 'Remove' }, '✕')))
+        h('button.ghost', { type: 'button', onclick: del(i), title: 'Remove', 'aria-label': `Remove ${i.text}` }, icon('x'))))
         : h('div.small.muted', 'Nothing yet.'),
       h('form.row', { style: { marginTop: '.6rem', flexWrap: 'nowrap' }, onsubmit: add }, input, h('button', { type: 'submit' }, 'Add')));
   };
@@ -1041,9 +1110,9 @@ async function packing() {
   });
   return h('div',
     h('div.page-head',
-      h('div', h('h1', '🧳 Packing list'), h('p.muted', 'Shared stuff (bring one for the group) plus everyone\'s own list.')),
+      h('div', h('h1', 'Packing list'), h('p.muted', 'Shared stuff (bring one for the group) plus everyone\'s own list.')),
       h('div.spacer'),
-      !items.length ? h('button', { onclick: starter }, '✨ Add the basics') : null),
+      !items.length ? h('button', { onclick: starter }, icon('sparkle'), 'Add the basics') : null),
     h('div.pack-groups', groups.map(group)));
 }
 
@@ -1097,31 +1166,32 @@ async function budget() {
 
   return h('div',
     h('div.page-head',
-      h('div', h('h1', '💸 Budget'), h('p.muted', 'Track shared costs and see who owes whom.')),
+      h('div', h('h1', 'Budget'), h('p.muted', 'Track shared costs and see who owes whom.')),
       h('div.spacer'),
-      h('button.primary', { onclick: add }, '＋ Add expense')),
+      h('button.primary', { onclick: add }, icon('plus'), 'Add expense')),
     h('div.two-col',
-      h('div.card', exp.length ? h('table',
-        h('thead', h('tr', h('th', 'Date'), h('th', 'What'), h('th', 'Paid by'), h('th', 'Split'), h('th.num', 'Amount'), h('th'))),
+      h('div.card.table-wrap', exp.length ? h('table',
+        h('thead', h('tr', h('th', 'Date'), h('th', 'What'), h('th', 'Paid by'), h('th.hide-sm', 'Split'), h('th.num', 'Amount'), h('th'))),
         h('tbody', exp.map((e) => h('tr',
-          h('td', e.date ? fmtDay(e.date) : ''),
+          h('td.nowrap', e.date ? fmtShort(e.date) : ''),
           h('td', e.description, ' ', h('span.chip', e.category)),
           h('td', e.paid_by),
-          h('td.small.muted', e.split_between?.length === travellers.length ? 'everyone' : (e.split_between || []).join(', ')),
+          h('td.small.muted.hide-sm', e.split_between?.length === travellers.length ? 'everyone' : (e.split_between || []).join(', ')),
           h('td.num', money(e.amount)),
-          h('td', h('button.ghost', { onclick: edit(e) }, '✏️')))))) : h('div.empty', 'No expenses yet.')),
+          h('td', h('button.ghost', { onclick: edit(e), title: 'Edit', 'aria-label': 'Edit expense' }, icon('edit'))))))) : h('div.empty', h('div', icon('wallet')), 'No expenses yet.')),
       h('div.grid',
-        h('div.card', h('h3', 'Total'), h('div', { style: { fontSize: '1.8rem', fontWeight: 700 } }, money(total)),
+        h('div.card.total-card', h('h3', 'Total spent'), h('div.big', money(total)),
           travellers.length ? h('div.small.muted', `${money(total / travellers.length)} per person`) : null,
           Object.keys(byCat).length ? h('table', { style: { marginTop: '.6rem' } }, h('tbody',
             Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => h('tr', h('td', c), h('td.num', money(v)))))) : null),
         h('div.card', h('h3', 'Balances'), h('table', h('tbody', Object.entries(bal).map(([n, v]) => h('tr',
           h('td', n), h('td.num.small.muted', `paid ${money(paid[n] || 0)}`), h('td.num', { class: v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '' }, money(v))))))),
-        h('div.card', h('h3', '🤝 Settle up'), settle.length ? h('ul', { style: { paddingLeft: '1.1rem', margin: 0 } }, settle.map((s) => h('li', s))) : h('p.muted', 'All square!')))));
+        h('div.card', h('h3', 'Settle up'), settle.length ? h('ul.settle', settle.map((s) => h('li', s))) : h('p.muted', 'All square!')))));
 }
 
 // ---------------- boot ----------------
 async function boot() {
+  if (!$('#logo').firstChild) $('#logo').append(icon('compass'));
   state.me = await api('GET', '/api/me');
   await render();
 }
@@ -1131,4 +1201,4 @@ async function boot() {
   if (m) history.replaceState(null, '', `/#/join/${m[1]}`);
 }
 window.addEventListener('hashchange', () => { state.scrolledTo = false; render(); window.scrollTo(0, 0); });
-boot().catch((e) => { $('#view').replaceChildren(h('div.empty', '⚠️ Could not load: ', e.message)); });
+boot().catch((e) => { $('#view').replaceChildren(h('div.empty', 'Could not load: ', e.message)); });
