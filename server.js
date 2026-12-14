@@ -492,6 +492,8 @@ trip.delete('/:resource/:id', (req, res) => {
 // ---------- static frontend ----------
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules/leaflet/dist'), { maxAge: '7d' }));
+app.use('/vendor/fonts/inter', express.static(path.join(__dirname, 'node_modules/@fontsource-variable/inter'), { maxAge: '7d' }));
+app.use('/vendor/fonts/bricolage', express.static(path.join(__dirname, 'node_modules/@fontsource-variable/bricolage-grotesque'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public/index.html'))); // e.g. /join/<code>
