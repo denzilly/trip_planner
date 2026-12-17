@@ -172,6 +172,24 @@ label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted)
 .day-num b { font-family: var(--display); font-size: 1.9rem; font-weight: 800; }
 .day.today .day-num { background: var(--accent); color: var(--ink); }
 .day.today { box-shadow: 0 0 0 3px var(--accent); }
+.day-expand { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 12px; margin-left: auto; color: var(--muted); }
+.day-expand svg { transition: transform .15s; }
+.hide-past .day.past:not(.open) { padding-top: 1rem; padding-bottom: 1rem; opacity: .75; }
+.hide-past .day.past:not(.open) .day-flights, .hide-past .day.past:not(.open) .day-body { display: none; }
+.hide-past .day.past:not(.open) .day-num { width: 48px; height: 48px; border-radius: 15px; }
+.hide-past .day.past:not(.open) .day-num b { font-size: 1.4rem; }
+.days:not(.hide-past) .day-expand { display: none; }
+.hide-past .day.past.open .day-expand svg { transform: rotate(180deg); }
+
+/* past-days switch */
+.days-tools { display: flex; justify-content: flex-end; margin: -.2rem 0 .8rem; }
+.switch { display: inline-flex; align-items: center; gap: .6rem; cursor: pointer; font-size: .88rem; font-weight: 600; color: var(--muted); user-select: none; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch-track { width: 42px; height: 24px; border-radius: 999px; background: var(--line-strong); position: relative; flex: none; transition: background .15s; }
+.switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
+.switch input:checked + .switch-track { background: var(--sea); }
+.switch input:checked + .switch-track .switch-thumb { transform: translateX(18px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .day-date { font-size: .85rem; color: var(--muted); font-weight: 600; }
 .day-title input {
   font-family: var(--display); font-weight: 700; font-size: 1.65rem; color: var(--sea);
