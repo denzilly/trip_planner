@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const multer = require('multer');
 const { db, DATA_DIR } = require('./db');
+const { hashPassword, checkPassword, MIN_PASSWORD_LENGTH } = require('./passwords');
 
 const PORT = Number(process.env.PORT) || 3000;
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -13,19 +14,6 @@ const SECURE_COOKIE = (process.env.SECURE_COOKIE || 'auto').toLowerCase();
 // "open": anyone can create an account. "invite": only people holding a trip invite link
 // can sign up (the very first account is always allowed).
 const SIGNUPS = (process.env.SIGNUPS || 'open').toLowerCase() === 'invite' ? 'invite' : 'open';
-
-// ---------- passwords ----------
-function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  return `${salt.toString('hex')}$${crypto.scryptSync(pw, salt, 64).toString('hex')}`;
-}
-const DUMMY_HASH = hashPassword(crypto.randomBytes(8).toString('hex'));
-function checkPassword(pw, stored) {
-  const [salt, hash] = String(stored || DUMMY_HASH).split('$');
-  const got = crypto.scryptSync(pw, Buffer.from(salt, 'hex'), 64);
-  const want = Buffer.from(hash, 'hex');
-  return got.length === want.length && crypto.timingSafeEqual(got, want);
-}
 
 // ---------- sessions (stateless signed cookie) ----------
 function loadSecret() {
@@ -152,7 +140,7 @@ app.post('/api/signup', (req, res) => {
   const { username = '', password = '', invite = '' } = req.body || {};
   const name = String(username).trim();
   if (!/^[\p{L}\p{N} _.'-]{2,30}$/u.test(name)) return res.status(400).json({ error: 'Pick a name of 2–30 letters, numbers or spaces' });
-  if (String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  if (String(password).length < MIN_PASSWORD_LENGTH) return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
   if (SIGNUPS === 'invite') {
     const anyUser = db.prepare('SELECT 1 FROM users LIMIT 1').get();
     const validInvite = invite && db.prepare('SELECT 1 FROM trips WHERE invite_code = ?').get(String(invite));

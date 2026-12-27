@@ -64,6 +64,17 @@ npm install
 npm start      # http://localhost:3000
 ```
 
+## Resetting a password
+
+There's no email-based reset. Instead, an admin with shell access to the server runs:
+
+```bash
+docker exec -it trip-planner node reset-password.js          # list accounts
+docker exec -it trip-planner node reset-password.js bart     # set a new password (asks twice, input hidden)
+```
+
+Without Docker, use `npm run reset-password -- bart`. The change takes effect immediately, with no restart needed. Browsers already logged in to that account stay logged in. To sign everyone out, change `SESSION_SECRET` (or delete `data/.session-secret`) and restart.
+
 ## Under the hood
 
 - `server.js`: Express API, accounts (scrypt-hashed passwords, signed session cookie), trips and invites, uploads, `.ics` export
