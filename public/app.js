@@ -675,14 +675,13 @@ async function days() {
     const note = notesBy[date] || {};
     const on = (kind) => items.filter((i) => i.kind === kind && i.date === date);
 
-    // stays: checking in, staying over, checking out
+    // stays: checking in and staying over (check-out is only mentioned on the check-in entry)
     const stayEntries = [];
     for (const s of stays) {
       const out = s.end_date && s.end_date > s.date ? s.end_date : addDays(s.date, 1);
       const nights = daysBetween(s.date, out);
-      if (s.date === date) stayEntries.push(entry(s, { lead: 'Check-in', sub: [s.time && `from ${s.time}`, `${nights} night${nights > 1 ? 's' : ''}, until ${fmtDay(out)}`].filter(Boolean).join(' · ') }));
+      if (s.date === date) stayEntries.push(entry(s, { lead: 'Check-in', sub: [s.time && `from ${s.time}`, `${nights} night${nights > 1 ? 's' : ''}, until ${fmtDay(out)}${s.end_time ? ` ${s.end_time}` : ''}`].filter(Boolean).join(' · ') }));
       else if (date > s.date && date < out) stayEntries.push(entry(s, { lead: `Night ${daysBetween(s.date, date) + 1}/${nights}`, brief: true }));
-      else if (date === out) stayEntries.unshift(h('li.entry.checkout', { onclick: run(() => editItem(s)) }, h('div.entry-lead', 'Check-out'), h('div.entry-main', h('div.entry-title', s.title), s.end_time && h('div.entry-sub', `by ${s.end_time}`))));
     }
     const food = on('food').sort((a, b) => MEAL_ORDER.indexOf(a.category) - MEAL_ORDER.indexOf(b.category) || (a.time || '99').localeCompare(b.time || '99'));
     const dayFlights = flightList.filter((f) => f.depart_date === date || (f.arrive_date === date && f.arrive_date !== f.depart_date));

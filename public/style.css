@@ -221,7 +221,6 @@ label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted)
 .entry .meta a, .entry .meta span { display: inline-flex; align-items: center; gap: .25rem; word-break: break-word; }
 .entry .meta .chip { background: rgba(255, 255, 255, .7); color: #4e4638; }
 .entry .notes { font-size: .85rem; margin-top: .25rem; white-space: pre-wrap; }
-.entry.checkout { opacity: .7; }
 
 /* ---------------- my trips ---------------- */
 .trip-grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 1.6rem; }
