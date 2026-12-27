@@ -59,6 +59,7 @@ const ICONS = {
   camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 011 1v11a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"/><circle cx="12" cy="13" r="4"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0112 7a4.5 4.5 0 017.5 3c0 5.4-7.5 10-7.5 10z"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.4 8.4a1.7 1.7 0 01-2.4-2.4l7.7-7.7"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -124,6 +125,8 @@ const todayIso = () => iso(new Date());
 const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return iso(d); };
 const fmtDay = (s) => parseDate(s).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtShort = (s) => parseDate(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const fmtMonth = (s) => parseDate(s).toLocaleDateString(undefined, { month: 'short' });
+const fmtWeekday = (s) => parseDate(s).toLocaleDateString(undefined, { weekday: 'short' });
 const fmtLong = (s) => parseDate(s).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
 function dateRange(a, b) {
@@ -140,7 +143,7 @@ function countdown(t) {
   if (d > 1) return `In ${d} days`;
   if (d === 1) return 'Tomorrow!';
   if (d === 0) return 'Starts today';
-  if (t.end_date && today <= t.end_date) return `Day ${-d + 1} of ${daysBetween(t.start_date, t.end_date) + 1}`;
+  if (t.end_date && today <= t.end_date) return 'Happening now';
   return 'Been there';
 }
 
@@ -610,11 +613,12 @@ async function editItem(it) {
 
 async function days() {
   const t = state.trip;
-  const [items, dayNotes, flightList] = await Promise.all([api('GET', T('/items')), api('GET', T('/days')), api('GET', T('/flights'))]);
+  const [items, dayNotes, flightList, todoList, files] = await Promise.all(['/items', '/days', '/flights', '/todos', '/files'].map((p) => api('GET', T(p))));
+  const openTodos = todoList.filter((x) => x.day && !x.done);
   const notesBy = Object.fromEntries(dayNotes.map((d) => [d.date, d]));
   const tripDates = dateRange(t.start_date, t.end_date);
   const stays = items.filter((i) => i.kind === 'stay');
-  const extraDates = items.filter((i) => i.kind !== 'stay').map((i) => i.date);
+  const extraDates = [...items.filter((i) => i.kind !== 'stay').map((i) => i.date), ...openTodos.map((x) => x.day), ...files.map((f) => f.date)];
   const dates = [...new Set([...tripDates, ...extraDates])].sort();
   const today = todayIso();
 
@@ -643,26 +647,51 @@ async function days() {
       arriving ? ` · arrives ${f.arrive_time || ''}` : f.depart_time ? ` · ${f.depart_time}${f.arrive_time ? '–' + f.arrive_time : ''}` : '');
   };
 
+  // to-dos tagged with this day; ticking one off removes it from here (it stays under Done on the To-do page)
+  const todoRow = (x) => h('li.day-todo',
+    h('input', { type: 'checkbox', 'aria-label': `Done: ${x.text}`, onchange: run(async () => { await mutate('PUT', T(`/todos/${x.id}`), { done: true }); toast('Done'); refresh(); }) }),
+    h('button.day-todo-text', { type: 'button', title: 'Click to edit', onclick: run(() => editTodo(x)) }, x.text),
+    x.who ? avatar(x.who, Math.max(0, people().indexOf(x.who))) : null);
+  const fileChip = (f) => h('span.file-chip',
+    h('a', { href: T(`/files/${f.id}`), target: '_blank', rel: 'noopener', title: `${f.name} · added by ${f.created_by}` }, icon('clip'), h('span', f.name)),
+    h('button.ghost', {
+      type: 'button', title: 'Delete file', 'aria-label': `Delete ${f.name}`,
+      onclick: run(async () => { if (!confirm(`Delete ${f.name}?`)) return; await mutate('DELETE', T(`/files/${f.id}`)); refresh(); }),
+    }, icon('x')));
+  const uploadTo = (date) => run(async (e) => {
+    const picked = [...e.target.files];
+    e.target.value = '';
+    if (!picked.length) return;
+    const fd = new FormData();
+    picked.forEach((f) => fd.append('files', f));
+    toast(`Uploading ${picked.length} file${picked.length > 1 ? 's' : ''}…`, 60000);
+    await mutate('POST', T(`/days/${date}/files`), fd);
+    toast('Added');
+    refresh();
+  });
+
   const dayCard = (date) => {
     const n = tripDates.indexOf(date);
     const note = notesBy[date] || {};
     const on = (kind) => items.filter((i) => i.kind === kind && i.date === date);
 
-    // stays: checking in, staying over, checking out
+    // stays: checking in and staying over (check-out is only mentioned on the check-in entry)
     const stayEntries = [];
     for (const s of stays) {
       const out = s.end_date && s.end_date > s.date ? s.end_date : addDays(s.date, 1);
       const nights = daysBetween(s.date, out);
-      if (s.date === date) stayEntries.push(entry(s, { lead: 'Check-in', sub: [s.time && `from ${s.time}`, `${nights} night${nights > 1 ? 's' : ''}, until ${fmtDay(out)}`].filter(Boolean).join(' · ') }));
+      if (s.date === date) stayEntries.push(entry(s, { lead: 'Check-in', sub: [s.time && `from ${s.time}`, `${nights} night${nights > 1 ? 's' : ''}, until ${fmtDay(out)}${s.end_time ? ` ${s.end_time}` : ''}`].filter(Boolean).join(' · ') }));
       else if (date > s.date && date < out) stayEntries.push(entry(s, { lead: `Night ${daysBetween(s.date, date) + 1}/${nights}`, brief: true }));
-      else if (date === out) stayEntries.unshift(h('li.entry.checkout', { onclick: run(() => editItem(s)) }, h('div.entry-lead', 'Check-out'), h('div.entry-main', h('div.entry-title', s.title), s.end_time && h('div.entry-sub', `by ${s.end_time}`))));
     }
     const food = on('food').sort((a, b) => MEAL_ORDER.indexOf(a.category) - MEAL_ORDER.indexOf(b.category) || (a.time || '99').localeCompare(b.time || '99'));
     const dayFlights = flightList.filter((f) => f.depart_date === date || (f.arrive_date === date && f.arrive_date !== f.depart_date));
 
+    const dayTodos = openTodos.filter((x) => x.day === date);
+    const fileInput = h('input', { type: 'file', multiple: true, hidden: true, onchange: uploadTo(date) });
+
     return h('section.card.day', { class: date === today ? 'today' : '', id: `d-${date}` },
       h('div.day-head',
-        h('span.day-num', n >= 0 ? [h('small', 'Day'), h('b', n + 1)] : [h('small', 'Extra'), h('b', '+')]),
+        h('span.day-num', { 'aria-hidden': 'true' }, h('small', fmtMonth(date)), h('b', parseDate(date).getDate())),
         h('div', { style: { flex: 1, minWidth: '220px' } },
           h('div.day-date', fmtLong(date), date === today ? ' · today' : '', n < 0 ? ' · outside trip dates' : ''),
           h('div.day-title', h('input', {
@@ -670,11 +699,17 @@ async function days() {
             onchange: run(async (e) => { await mutate('PUT', T(`/days/${date}`), { title: e.target.value, notes: note.notes || '' }); toast('Saved'); }),
           })))),
       dayFlights.length ? h('div.day-flights', dayFlights.map((f) => flightChip(f, date))) : null,
+      dayTodos.length ? h('ul.day-todos', { 'aria-label': 'To-do' }, dayTodos.map(todoRow)) : null,
       h('div.day-body',
         section('stay', date, stayEntries),
         section('activity', date, on('activity').map((it) => entry(it, { lead: timeLabel(it) || 'Anytime', sub: null }))),
         section('food', date, food.map((it) => entry(it, { lead: [MEALS[it.category] || 'Meal', it.time].filter(Boolean).join(' · ') }))),
-        section('info', date, on('info').map((it) => entry(it, { lead: it.time || '' })))));
+        section('info', date, on('info').map((it) => entry(it, { lead: it.time || '' })))),
+      h('div.day-extras',
+        files.filter((f) => f.date === date).map(fileChip),
+        fileInput,
+        h('button.ghost', { type: 'button', title: 'Tickets, PDFs, photos… up to 15 MB each', onclick: () => fileInput.click() }, icon('clip'), 'Add files'),
+        h('button.ghost', { type: 'button', onclick: run(() => addTodo(date)) }, icon('checklist'), 'Add to-do')));
   };
 
   const cd = countdown(t);
@@ -695,7 +730,7 @@ async function days() {
 
   const jump = dates.length > 3 ? h('div.day-jump', dates.map((d) => h('button', {
     class: d === today ? 'on' : '', onclick: () => $(`#d-${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  }, tripDates.includes(d) ? `${tripDates.indexOf(d) + 1}` : '+', h('span', fmtDay(d).replace(/,/g, ''))))) : null;
+  }, fmtShort(d), h('span', fmtWeekday(d))))) : null;
 
   const el = h('div',
     hero,
@@ -1124,38 +1159,47 @@ async function packing() {
 }
 
 // ---------------- to-do ----------------
+const todoWhoOptions = (current) => [...new Set(['', ...people(), current || ''])].map((w) => [w, w || 'Anyone']);
+const todoDayOptions = (current) => [['', 'No day'], ...tripDateOptions([current]).map((d) => [d, fmtDay(d)])];
+const todoFields = (t) => [
+  { name: 'text', label: 'What needs doing?', required: true, full: true, placeholder: 'e.g. Book the airport transfer' },
+  { name: 'who', label: 'Who’s on it', type: 'select', options: todoWhoOptions(t.who) },
+  { name: 'due_date', label: 'Do it by', type: 'date' },
+  { name: 'day', label: 'Show on day', type: 'select', full: true, options: todoDayOptions(t.day), hint: 'Optional. It shows on that day until it’s done.' },
+  { name: 'url', label: 'Link', type: 'url', full: true, placeholder: 'https://' },
+  { name: 'notes', label: 'Notes', type: 'textarea' },
+];
+async function addTodo(day) {
+  const v = await formModal('Add a to-do', todoFields({ day }), { day }, { submitLabel: 'Add' });
+  if (!v) return;
+  await mutate('POST', T('/todos'), v);
+  refresh();
+}
+async function editTodo(t) {
+  const v = await formModal('Edit to-do', todoFields(t), t, { onDelete: run(async () => { await mutate('DELETE', T(`/todos/${t.id}`)); refresh(); }) });
+  if (!v) return;
+  await mutate('PUT', T(`/todos/${t.id}`), v);
+  refresh();
+}
+
 let todoFilter = 'all'; // all | mine
 async function todos() {
   const list = await api('GET', T('/todos'));
   const me = state.me.user.name;
   const today = todayIso();
-  const who = ['', ...people()];
-  for (const t of list) if (t.who && !who.includes(t.who)) who.push(t.who);
-  const whoOptions = who.map((w) => [w, w || 'Anyone']);
-
-  const fields = [
-    { name: 'text', label: 'What needs doing?', required: true, full: true, placeholder: 'e.g. Book the airport transfer' },
-    { name: 'who', label: 'Who’s on it', type: 'select', options: whoOptions },
-    { name: 'due_date', label: 'Do it by', type: 'date' },
-    { name: 'url', label: 'Link', type: 'url', full: true, placeholder: 'https://' },
-    { name: 'notes', label: 'Notes', type: 'textarea' },
-  ];
-  const edit = (t) => run(async () => {
-    const v = await formModal('Edit to-do', fields, t, { onDelete: run(async () => { await mutate('DELETE', T(`/todos/${t.id}`)); refresh(); }) });
-    if (!v) return;
-    await mutate('PUT', T(`/todos/${t.id}`), v);
-    refresh();
-  });
+  const whoOptions = todoWhoOptions();
+  const edit = (t) => run(() => editTodo(t));
   const toggle = (t) => run(async (e) => { await mutate('PUT', T(`/todos/${t.id}`), { done: e.target.checked }); refresh(); });
 
   // quick add
   const text = h('input', { placeholder: 'Add a to-do… (e.g. Renew passport)', 'aria-label': 'New to-do' });
   const whoSel = h('select', { 'aria-label': 'Who’s on it' }, whoOptions.map(([v, l]) => h('option', { value: v }, l)));
-  const due = h('input', { type: 'date', 'aria-label': 'Do it by' });
+  const due = h('input', { type: 'date', 'aria-label': 'Do it by', title: 'Do it by' });
+  const daySel = h('select', { 'aria-label': 'Show on day', title: 'Show on day' }, todoDayOptions().map(([v, l]) => h('option', { value: v }, l)));
   const quickAdd = run(async (e) => {
     e.preventDefault();
     if (!text.value.trim()) return;
-    await mutate('POST', T('/todos'), { text: text.value.trim(), who: whoSel.value, due_date: due.value });
+    await mutate('POST', T('/todos'), { text: text.value.trim(), who: whoSel.value, due_date: due.value, day: daySel.value });
     refresh();
     setTimeout(() => $('.todo-add input')?.focus(), 50);
   });
@@ -1184,6 +1228,7 @@ async function todos() {
       h('div.todo-text', t.text),
       h('div.todo-meta',
         dueChip(t),
+        t.day ? h('span.chip', `For ${fmtDay(t.day)}`) : null,
         t.who ? h('span.todo-who', avatar(t.who, people().indexOf(t.who)), t.who) : null,
         t.done && t.done_by ? h('span.small.muted', `done by ${t.done_by}`) : null,
         t.url ? h('span', { onclick: (e) => e.stopPropagation() }, extLink(t.url)) : null),
@@ -1202,7 +1247,7 @@ async function todos() {
       h('div', h('h1', 'To-do'), h('p.muted', 'Everything to sort out for this trip, and who’s doing it.')),
       h('div.spacer'),
       h('div.tabs.todo-tabs', tab('all', 'Everyone'), tab('mine', `Mine${mineOpen ? ` (${mineOpen})` : ''}`))),
-    h('form.card.todo-add', { onsubmit: quickAdd }, text, whoSel, due, h('button.primary', { type: 'submit' }, icon('plus'), 'Add')),
+    h('form.card.todo-add', { onsubmit: quickAdd }, text, whoSel, due, daySel, h('button.primary', { type: 'submit' }, icon('plus'), 'Add')),
     list.length ? h('div.todo-progress',
       h('div.progress', h('div', { style: { width: `${(allDone / list.length) * 100}%` } })),
       h('span.small.muted', `${allDone} of ${list.length} done`)) : null,

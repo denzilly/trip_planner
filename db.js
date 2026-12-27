@@ -147,12 +147,14 @@ CREATE TABLE IF NOT EXISTS packing (
 CREATE INDEX IF NOT EXISTS packing_trip ON packing(trip_id);
 
 -- Things to sort out before or during the trip. who = person it's assigned to ('' = anyone).
+-- day = trip day it belongs to ('' = none), separate from the due date.
 CREATE TABLE IF NOT EXISTS todos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ${trip},
   text TEXT NOT NULL,
   who TEXT DEFAULT '',
   due_date TEXT DEFAULT '',
+  day TEXT DEFAULT '',
   done INTEGER DEFAULT 0,
   done_by TEXT DEFAULT '',
   notes TEXT DEFAULT '',
@@ -161,6 +163,19 @@ CREATE TABLE IF NOT EXISTS todos (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS todos_trip ON todos(trip_id);
+
+-- Tickets, PDFs etc. attached to a day. file = random name in uploads/, name = what the user called it.
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ${trip},
+  date TEXT NOT NULL,
+  file TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size INTEGER DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS files_trip ON files(trip_id, date);
 
 CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,5 +191,10 @@ CREATE TABLE IF NOT EXISTS expenses (
 );
 CREATE INDEX IF NOT EXISTS expenses_trip ON expenses(trip_id);
 `);
+
+// Columns added after the first release: CREATE TABLE IF NOT EXISTS won't add them to an existing database.
+if (!db.prepare('PRAGMA table_info(todos)').all().some((c) => c.name === 'day')) {
+  db.exec("ALTER TABLE todos ADD COLUMN day TEXT DEFAULT ''");
+}
 
 module.exports = { db, DATA_DIR };
