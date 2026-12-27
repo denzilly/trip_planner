@@ -68,6 +68,7 @@ const ICONS = {
   refresh: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
   handshake: '<path d="M3 12l4-4 4 2 3-2 7 5-4 4-3-2-2 2-3-2-2 1z"/>',
   wallet: '<path d="M4 7h15a1 1 0 011 1v11a1 1 0 01-1 1H5a1 1 0 01-1-1z"/><path d="M4 7l11-3v3M16 13.5h2"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
   warning: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
 };
 function icon(name, cls = '') {
@@ -148,7 +149,8 @@ function countdown(t) {
 }
 
 // ---------------- state ----------------
-const state = { me: null, trip: null, tid: null, rev: 0, modalOpen: false };
+const state = { me: null, trip: null, tid: null, rev: 0, modalOpen: false, openDays: new Set() };
+const hidePast = () => localStorage.getItem('hidePastDays') === '1';
 const T = (p = '') => `/api/trips/${state.tid}${p}`; // API path inside the current trip
 const R = (p = '') => `#/t/${state.tid}${p ? '/' + p : ''}`; // page link inside the current trip
 const people = () => (state.trip?.members || []).map((m) => m.name);
@@ -689,7 +691,8 @@ async function days() {
     const dayTodos = openTodos.filter((x) => x.day === date);
     const fileInput = h('input', { type: 'file', multiple: true, hidden: true, onchange: uploadTo(date) });
 
-    return h('section.card.day', { class: date === today ? 'today' : '', id: `d-${date}` },
+    const past = date < today;
+    const card = h('section.card.day', { class: [date === today && 'today', past && 'past', state.openDays.has(date) && 'open'].filter(Boolean).join(' '), id: `d-${date}` },
       h('div.day-head',
         h('span.day-num', { 'aria-hidden': 'true' }, h('small', fmtMonth(date)), h('b', parseDate(date).getDate())),
         h('div', { style: { flex: 1, minWidth: '220px' } },
@@ -697,7 +700,11 @@ async function days() {
           h('div.day-title', h('input', {
             value: note.title || '', placeholder: 'Give this day a name… (e.g. Beach day)', 'aria-label': 'Day name',
             onchange: run(async (e) => { await mutate('PUT', T(`/days/${date}`), { title: e.target.value, notes: note.notes || '' }); toast('Saved'); }),
-          })))),
+          }))),
+        past && h('button.ghost.day-expand', {
+          type: 'button', title: 'Show or hide this day', 'aria-label': 'Show or hide this day',
+          onclick: () => { const open = card.classList.toggle('open'); open ? state.openDays.add(date) : state.openDays.delete(date); },
+        }, icon('chevron'))),
       dayFlights.length ? h('div.day-flights', dayFlights.map((f) => flightChip(f, date))) : null,
       dayTodos.length ? h('ul.day-todos', { 'aria-label': 'To-do' }, dayTodos.map(todoRow)) : null,
       h('div.day-body',
@@ -710,6 +717,7 @@ async function days() {
         fileInput,
         h('button.ghost', { type: 'button', title: 'Tickets, PDFs, photos… up to 15 MB each', onclick: () => fileInput.click() }, icon('clip'), 'Add files'),
         h('button.ghost', { type: 'button', onclick: run(() => addTodo(date)) }, icon('checklist'), 'Add to-do')));
+    return card;
   };
 
   const cd = countdown(t);
@@ -732,12 +740,24 @@ async function days() {
     class: d === today ? 'on' : '', onclick: () => $(`#d-${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   }, fmtShort(d), h('span', fmtWeekday(d))))) : null;
 
+  const daysList = dates.length ? h('div.days', { class: hidePast() ? 'hide-past' : '' }, dates.map(dayCard)) : null;
+  const pastCount = dates.filter((d) => d < today).length;
+  const tools = pastCount ? h('div.days-tools',
+    h('label.switch',
+      h('input', { type: 'checkbox', role: 'switch', checked: hidePast(), onchange: (e) => {
+        localStorage.setItem('hidePastDays', e.target.checked ? '1' : '0');
+        daysList.classList.toggle('hide-past', e.target.checked);
+      } }),
+      h('span.switch-track', h('span.switch-thumb')),
+      `Collapse past days (${pastCount})`)) : null;
+
   const el = h('div',
     hero,
     t.notes ? h('details.card.trip-notes', h('summary', icon('note'), 'Trip notes'), h('div.notes-text', t.notes)) : null,
     jump,
-    dates.length ? h('div.days', dates.map(dayCard))
-      : h('div.empty', h('p', 'This trip has no dates yet.'), h('button.primary', { onclick: run(editTrip) }, 'Set dates')));
+    tools,
+    daysList
+      || h('div.empty', h('p', 'This trip has no dates yet.'), h('button.primary', { onclick: run(editTrip) }, 'Set dates')));
   el._mounted = () => { if (dates.includes(today) && !state.scrolledTo) { state.scrolledTo = true; $(`#d-${today}`)?.scrollIntoView({ block: 'start' }); } };
   return el;
 }
