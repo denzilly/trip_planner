@@ -12,6 +12,9 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 const trip = 'trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE';
 
+const hasTable = (name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+const firstDishes = !hasTable('dishes');
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,23 +108,28 @@ CREATE TABLE IF NOT EXISTS mood (
 CREATE INDEX IF NOT EXISTS mood_trip ON mood(trip_id);
 CREATE INDEX IF NOT EXISTS mood_image ON mood(image);
 
-CREATE TABLE IF NOT EXISTS places (
+-- Dishes people want to eat. image = file in uploads/.
+CREATE TABLE IF NOT EXISTS dishes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ${trip},
   name TEXT NOT NULL,
-  lat REAL NOT NULL,
-  lng REAL NOT NULL,
-  category TEXT DEFAULT 'restaurant',
-  status TEXT DEFAULT 'want',
-  price TEXT DEFAULT '',
-  rating INTEGER DEFAULT 0,
-  address TEXT DEFAULT '',
-  notes TEXT DEFAULT '',
+  image TEXT DEFAULT '',
+  location TEXT DEFAULT '',
   url TEXT DEFAULT '',
+  notes TEXT DEFAULT '',
   created_by TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS places_trip ON places(trip_id);
+CREATE INDEX IF NOT EXISTS dishes_trip ON dishes(trip_id);
+CREATE INDEX IF NOT EXISTS dishes_image ON dishes(image);
+
+-- One row per person who has eaten a dish. score = 1-5, 0 = eaten but not scored.
+CREATE TABLE IF NOT EXISTS dish_scores (
+  dish_id INTEGER NOT NULL REFERENCES dishes(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dish_id, user_id)
+);
 
 CREATE TABLE IF NOT EXISTS ideas (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -195,6 +203,17 @@ CREATE INDEX IF NOT EXISTS expenses_trip ON expenses(trip_id);
 // Columns added after the first release: CREATE TABLE IF NOT EXISTS won't add them to an existing database.
 if (!db.prepare('PRAGMA table_info(todos)').all().some((c) => c.name === 'day')) {
   db.exec("ALTER TABLE todos ADD COLUMN day TEXT DEFAULT ''");
+}
+
+// The food map became a grid of dishes. Copy its places over once; the old table itself is left as it was.
+if (firstDishes && hasTable('places')) {
+  db.exec(`
+    BEGIN;
+    INSERT INTO dishes (id, trip_id, name, location, url, notes, created_by, created_at)
+      SELECT id, trip_id, name, CASE WHEN address != '' THEN address ELSE lat || ', ' || lng END, url, notes, created_by, created_at FROM places;
+    INSERT INTO dish_scores (dish_id, user_id, score)
+      SELECT p.id, u.id, MIN(5, MAX(0, p.rating)) FROM places p JOIN users u ON u.name = p.created_by WHERE p.status = 'been';
+    COMMIT;`);
 }
 
 module.exports = { db, DATA_DIR };

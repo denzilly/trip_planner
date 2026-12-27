@@ -9,7 +9,7 @@ A small self-hosted website for planning a group trip. One Docker container, one
 - **Flights**: flight number, route, local departure and arrival times, booking reference, who's on the flight, plus a link and notes.
 - **To-do**: a shared list of things to sort out, each with an optional person, due date and trip day. Tagged with a day, a to-do also shows on that day until it's done. Overdue and upcoming items are highlighted, a **Mine** filter shows what's assigned to you, and ticked items record who finished them.
 - **Mood board**: a masonry board of uploaded images, image links, web links and sticky notes. You can drag and drop or paste images straight onto the page.
-- **Food map**: an OpenStreetMap map of places to eat, with a status, type, price, rating and notes for each. "Plan a meal" puts a spot on a day.
+- **Food**: a grid of dishes you want to eat, each with a picture and optionally where to get it, a link and notes. Everyone marks dishes as eaten for themselves, with a score out of 5. "Plan a meal" puts a dish on a day.
 - **Ideas**: suggest ideas, vote on them, and put the winners on a day.
 - **Packing list**: a shared list plus one list per trip member.
 - **Budget**: log who paid what and who it's split between. Shows totals, balances, and the fewest transfers needed to settle up.
@@ -68,7 +68,6 @@ npm start      # http://localhost:3000
 
 - `server.js`: Express API, accounts (scrypt-hashed passwords, signed session cookie), trips and invites, uploads, `.ics` export
 - `db.js`: SQLite schema (`data/planner.db`). Every table except `users` is scoped to a trip.
-- `public/`: plain HTML, CSS and JS frontend, no build step. Leaflet is served locally from `node_modules`.
-- Map tiles come from OpenStreetMap and place search from Nominatim, both called directly from the browser.
+- `public/`: plain HTML, CSS and JS frontend, no build step.
 
 **Backups:** `data/planner.db` plus `data/uploads/`. Copying the folder while the app is stopped is the safest option.

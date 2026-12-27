@@ -1,7 +1,7 @@
 {
   "name": "trip_planner",
   "version": "1.0.0",
-  "description": "Self-hosted group trip planner: schedule, mood board, food map, ideas, packing, budget",
+  "description": "Self-hosted group trip planner: schedule, mood board, food, ideas, packing, budget",
   "main": "server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
@@ -21,7 +21,6 @@
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/inter": "^5.3.2",
     "express": "^4.22.3",
-    "leaflet": "^1.9.4",
     "multer": "^2.5.0"
   },
   "private": true,
