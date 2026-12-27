@@ -153,7 +153,7 @@ label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted)
 .day-jump button {
   flex: 0 0 auto; flex-direction: column; gap: .1rem; min-width: 4.6rem; min-height: 56px; padding: .45rem .8rem;
   border: 0; border-radius: 16px; background: var(--paper); color: var(--sea); box-shadow: var(--shadow);
-  font-family: var(--display); font-size: 1.35rem; font-weight: 800; line-height: 1;
+  font-family: var(--display); font-size: 1.15rem; font-weight: 800; line-height: 1; white-space: nowrap;
 }
 .day-jump button span { font-family: "Inter Variable", Inter, sans-serif; font-size: .72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .day-jump button:hover { background: #fff; }
@@ -185,6 +185,17 @@ label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted)
   background: var(--stay); color: var(--sea); text-decoration: none; font-size: .9rem; font-weight: 500;
 }
 .flight-chip:hover { background: #bcd9e8; color: var(--sea-3); }
+.day-todos { list-style: none; margin: 0; padding: .3rem 0; border-radius: 14px; background: var(--paper-2); }
+.day-todo { display: flex; align-items: center; gap: .7rem; padding: .15rem .9rem; }
+.day-todo > input { width: 1.15rem; height: 1.15rem; flex: none; accent-color: var(--food-dot); cursor: pointer; }
+.day-todo-text { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; border: 0; background: transparent; padding: .3rem 0; min-height: 40px; font-weight: 600; word-break: break-word; white-space: normal; }
+.day-todo .avatar { width: 1.5rem; height: 1.5rem; font-size: .7rem; border-width: 1px; }
+.day-extras { display: flex; gap: .4rem .5rem; flex-wrap: wrap; align-items: center; }
+.file-chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; background: var(--paper-2); padding-right: .2rem; }
+.file-chip a { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; min-height: 40px; padding-left: .9rem; font-size: .9rem; font-weight: 500; text-decoration: none; }
+.file-chip a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 18rem; }
+.file-chip a:hover span { text-decoration: underline; }
+.file-chip .icon { flex: none; }
 .day-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .9rem; }
 .sec { border-radius: 18px; padding: .8rem; display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 7.5rem; }
 .sec-stay { background: var(--stay); }     .sec-stay .sec-dot { background: var(--stay-dot); }

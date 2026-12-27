@@ -274,9 +274,9 @@ trip.put('/', (req, res) => {
   res.json(tripPayload(req.tid, req.role));
 });
 trip.delete('/', ownerOnly, (req, res) => {
-  const imgs = db.prepare("SELECT image FROM mood WHERE trip_id = ? AND image != ''").all(req.tid);
+  const uploads = db.prepare("SELECT image AS f FROM mood WHERE trip_id = ? AND image != '' UNION ALL SELECT file FROM files WHERE trip_id = ?").all(req.tid, req.tid);
   db.prepare('DELETE FROM trips WHERE id = ?').run(req.tid);
-  for (const { image } of imgs) fs.rm(path.join(UPLOAD_DIR, path.basename(image)), { force: true }, () => {});
+  for (const { f } of uploads) removeUpload(f);
   revisions.delete(req.tid);
   res.json({ ok: true });
 });
@@ -337,7 +337,7 @@ const resources = {
   packing: { order: 'done, id', fields: { text: 'str', who: 'str', done: 'bool' }, required: ['text'] },
   todos: {
     order: "done, CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date, id",
-    fields: { text: 'str', who: 'str', due_date: 'date', done: 'bool', notes: 'text', url: 'url' },
+    fields: { text: 'str', who: 'str', due_date: 'date', day: 'date', done: 'bool', notes: 'text', url: 'url' },
     required: ['text'],
   },
   expenses: {
@@ -412,6 +412,7 @@ trip.get('/calendar.ics', (req, res) => {
 });
 
 // ---------- uploads (mood board images) ----------
+const removeUpload = (file) => fs.rm(path.join(UPLOAD_DIR, path.basename(file)), { force: true }, () => {});
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
@@ -437,6 +438,51 @@ app.get('/uploads/:file', requireUser, (req, res) => {
   const ok = db.prepare('SELECT 1 FROM mood JOIN members m ON m.trip_id = mood.trip_id AND m.user_id = ? WHERE mood.image = ?').get(req.user.id, file);
   if (!ok) return res.status(404).end();
   res.sendFile(path.join(UPLOAD_DIR, file), { maxAge: '30d', immutable: true });
+});
+
+// ---------- files attached to a day (tickets, PDFs, ...) ----------
+// Types the browser may open. Anything else is sent as a plain download, so an uploaded
+// HTML or SVG file can never run on our own origin.
+const OPENABLE = {
+  '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.avif': 'image/avif', '.heic': 'image/heic', '.txt': 'text/plain; charset=utf-8',
+  '.pkpass': 'application/vnd.apple.pkpass', // opens in Apple Wallet
+};
+const dayUpload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex')),
+  }),
+  defParamCharset: 'utf8', // keep accents in file names
+  limits: { fileSize: 15 * 1024 * 1024, files: 20 },
+});
+trip.get('/files', (req, res) => {
+  res.json(db.prepare('SELECT id, date, name, size, created_by FROM files WHERE trip_id = ? ORDER BY id').all(req.tid));
+});
+trip.post('/days/:date/files', (req, res, next) => (types.date(req.params.date) ? next() : res.status(400).json({ error: 'Bad date' })), dayUpload.array('files', 20), (req, res) => {
+  if (!req.files?.length) return res.status(400).json({ error: 'No files received' });
+  const stmt = db.prepare('INSERT INTO files (trip_id, date, file, name, size, created_by) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const f of req.files) stmt.run(req.tid, req.params.date, f.filename, types.str(f.originalname) || 'file', f.size, req.user.name);
+  bump(req.tid);
+  res.status(201).json({ added: req.files.length });
+});
+trip.get('/files/:id', (req, res) => {
+  const f = db.prepare('SELECT file, name FROM files WHERE id = ? AND trip_id = ?').get(req.params.id, req.tid);
+  if (!f) return res.status(404).json({ error: 'File not found' });
+  const type = OPENABLE[path.extname(f.name).toLowerCase()];
+  const name = encodeURIComponent(f.name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+  res.setHeader('Content-Type', type || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`);
+  res.setHeader('Cache-Control', 'private, no-cache'); // tickets shouldn't sit in shared caches
+  res.sendFile(path.join(UPLOAD_DIR, path.basename(f.file)));
+});
+trip.delete('/files/:id', (req, res) => {
+  const f = db.prepare('SELECT file FROM files WHERE id = ? AND trip_id = ?').get(req.params.id, req.tid);
+  if (!f) return res.status(404).json({ error: 'File not found' });
+  db.prepare('DELETE FROM files WHERE id = ? AND trip_id = ?').run(req.params.id, req.tid);
+  removeUpload(f.file);
+  bump(req.tid);
+  res.json({ ok: true });
 });
 
 // ---------- idea voting ----------
@@ -488,7 +534,7 @@ trip.put('/:resource/:id', (req, res) => {
 trip.delete('/:resource/:id', (req, res) => {
   if (req.table === 'mood') {
     const row = db.prepare('SELECT image FROM mood WHERE id = ? AND trip_id = ?').get(req.params.id, req.tid);
-    if (row?.image) fs.rm(path.join(UPLOAD_DIR, path.basename(row.image)), { force: true }, () => {});
+    if (row?.image) removeUpload(row.image);
   }
   db.prepare(`DELETE FROM ${req.table} WHERE id = ? AND trip_id = ?`).run(req.params.id, req.tid);
   bump(req.tid);
@@ -505,6 +551,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public/index.html'))); // e.g. /join/<code>
 
 app.use((err, req, res, next) => {
+  if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') return res.status(400).json({ error: 'Too many files at once (max 20)' });
   console.error(err);
   res.status(err.status || 500).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 15 MB)' : 'Server error' });
 });
