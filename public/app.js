@@ -175,7 +175,7 @@ function openModal(build, { wide } = {}) {
 }
 
 /**
- * fields: [{name, label, type: text|textarea|date|time|number|select|url|color|checks|stars|password, options, full,
+ * fields: [{name, label, type: text|textarea|date|time|number|select|url|color|checks|stars|file|password, options, full,
  *           required, placeholder, step, hint, onchange(value, inputs)}]
  * Resolves with the values object, or null when cancelled.
  */
@@ -204,6 +204,9 @@ function formModal(title, fields, values = {}, { submitLabel = 'Save', onDelete,
           paint();
           input = h('div.row.stars', btns);
           input.getValue = () => cur;
+        } else if (f.type === 'file') {
+          input = h('input', { name: f.name, type: 'file', accept: f.accept || null });
+          input.getValue = () => input.files[0] || null;
         } else {
           input = h('input', { name: f.name, type: f.type || 'text', value: v, placeholder: f.placeholder || '', step: f.step || null, autocomplete: f.autocomplete || null });
         }
@@ -307,8 +310,8 @@ async function authPage(inviteCode) {
 }
 
 // ---------------- router ----------------
-const tripRoutes = { '': days, flights, todo: todos, mood: moodBoard, food: foodMap, ideas, packing, budget };
-const tripNav = [['', 'Days', 'calendar'], ['flights', 'Flights', 'plane'], ['todo', 'To-do', 'checklist'], ['mood', 'Mood board', 'board'], ['food', 'Food map', 'pin'], ['ideas', 'Ideas', 'bulb'], ['packing', 'Packing', 'bag'], ['budget', 'Budget', 'coin']];
+const tripRoutes = { '': days, flights, todo: todos, mood: moodBoard, food, ideas, packing, budget };
+const tripNav = [['', 'Days', 'calendar'], ['flights', 'Flights', 'plane'], ['todo', 'To-do', 'checklist'], ['mood', 'Mood board', 'board'], ['food', 'Food', 'food'], ['ideas', 'Ideas', 'bulb'], ['packing', 'Packing', 'bag'], ['budget', 'Budget', 'coin']];
 let cleanup = null;
 
 async function render() {
@@ -365,13 +368,12 @@ setInterval(async () => {
   if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   try {
     const { rev } = await api('GET', T('/rev'));
-    if (state.rev && rev !== state.rev) { state.rev = rev; await softRefresh(true); }
+    if (state.rev && rev !== state.rev) { state.rev = rev; await softRefresh(); }
     state.rev = rev;
   } catch {}
 }, 10000);
-async function softRefresh(fromPoll) {
+async function softRefresh() {
   const y = window.scrollY;
-  if (fromPoll && location.hash.includes('/food') && foodMap.refresh) return foodMap.refresh();
   await render();
   window.scrollTo(0, y);
 }
@@ -520,7 +522,7 @@ const ACT_TYPES = ['activity', 'sight', 'tour', 'museum', 'nature', 'beach', 'sp
 const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', drinks: 'Drinks', other: 'Other' };
 const MEAL_ORDER = Object.keys(MEALS);
 
-function itemFields(kind, dateOptions, places = []) {
+function itemFields(kind, dateOptions, dishes = []) {
   const dayField = (name, label, opts = dateOptions) => (opts.length
     ? { name, label, type: 'select', options: opts.map((d) => [d, fmtDay(d)]) }
     : { name, label, type: 'date', required: true });
@@ -542,14 +544,14 @@ function itemFields(kind, dateOptions, places = []) {
   }
   if (kind === 'food') {
     return [
-      places.length ? {
-        name: 'from_map', label: 'Pick from the food map (optional)', type: 'select', full: true,
-        options: [['', '—'], ...places.map((p) => [p.id, p.name])],
+      dishes.length ? {
+        name: 'from_dish', label: 'Pick a dish from the Food page (optional)', type: 'select', full: true,
+        options: [['', '—'], ...dishes.map((p) => [p.id, p.name])],
         onchange: (id, inputs) => {
-          const p = places.find((x) => String(x.id) === id);
+          const p = dishes.find((x) => String(x.id) === id);
           if (!p) return;
           inputs.title.value = p.name;
-          inputs.location.value = p.address || `${p.lat}, ${p.lng}`;
+          if (p.location) inputs.location.value = p.location;
           if (p.url) inputs.url.value = p.url;
         },
       } : null,
@@ -593,22 +595,22 @@ const tripDateOptions = (extra = []) => {
   return [...new Set([...base, ...extra.filter(Boolean)])].sort();
 };
 async function addItem(kind, date, prefill = {}) {
-  const places = kind === 'food' ? await api('GET', T('/places')).catch(() => []) : [];
+  const dishes = kind === 'food' ? await api('GET', T('/dishes')).catch(() => []) : [];
   const defaults = { date, category: kind === 'food' ? 'dinner' : kind === 'activity' ? 'activity' : '', ...(kind === 'stay' ? { end_date: addDays(date, 1) } : {}), ...prefill };
-  const v = await formModal(KINDS[kind].add, itemFields(kind, tripDateOptions([date]), places), defaults, { submitLabel: 'Add', validate: validateItem(kind) });
+  const v = await formModal(KINDS[kind].add, itemFields(kind, tripDateOptions([date]), dishes), defaults, { submitLabel: 'Add', validate: validateItem(kind) });
   if (!v) return false;
-  delete v.from_map;
+  delete v.from_dish;
   await mutate('POST', T('/items'), { ...v, kind });
   return true;
 }
 async function editItem(it) {
-  const places = it.kind === 'food' ? await api('GET', T('/places')).catch(() => []) : [];
-  const v = await formModal(`Edit ${KINDS[it.kind]?.label.toLowerCase() || 'item'}`, itemFields(it.kind, tripDateOptions([it.date, it.end_date]), places), it, {
+  const dishes = it.kind === 'food' ? await api('GET', T('/dishes')).catch(() => []) : [];
+  const v = await formModal(`Edit ${KINDS[it.kind]?.label.toLowerCase() || 'item'}`, itemFields(it.kind, tripDateOptions([it.date, it.end_date]), dishes), it, {
     validate: validateItem(it.kind),
     onDelete: run(async () => { await mutate('DELETE', T(`/items/${it.id}`)); refresh(); }),
   });
   if (!v) return;
-  delete v.from_map;
+  delete v.from_dish;
   await mutate('PUT', T(`/items/${it.id}`), v);
   refresh();
 }
@@ -831,6 +833,7 @@ async function flights() {
 }
 
 // ---------------- mood board ----------------
+const lightbox = (src) => { const lb = h('div.lightbox', { onclick: () => lb.remove() }, h('img', { src })); document.body.append(lb); };
 async function moodBoard() {
   const items = await api('GET', T('/mood'));
   const uploadFiles = run(async (files) => {
@@ -874,7 +877,6 @@ async function moodBoard() {
     refresh();
   });
   const del = (m) => run(async () => { if (!confirm('Remove from board?')) return; await mutate('DELETE', T(`/mood/${m.id}`)); refresh(); });
-  const lightbox = (src) => { const lb = h('div.lightbox', { onclick: () => lb.remove() }, h('img', { src })); document.body.append(lb); };
 
   const tile = (m) => {
     const tools = h('div.tools', h('button', { onclick: edit(m), title: 'Edit', 'aria-label': 'Edit' }, icon('edit')), h('button', { onclick: del(m), title: 'Remove', 'aria-label': 'Remove' }, icon('trash')));
@@ -921,180 +923,86 @@ async function moodBoard() {
   return el;
 }
 
-// ---------------- food map ----------------
-const FOOD_CATS = ['restaurant', 'cafe', 'bar', 'street food', 'bakery', 'dessert', 'market', 'fine dining', 'other'];
-const STATUS = { want: ['Want to try', '#e06d1f'], booked: ['Booked', '#3a7ca5'], been: ['Been there', '#4e8a3a'], skip: ['Not for us', '#9a8f7e'] };
-const PRICES = ['', '€', '€€', '€€€', '€€€€'];
+// ---------------- food (dishes to eat) ----------------
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif'];
+let dishFilter = 'all'; // all | todo | eaten (by me)
+async function food() {
+  const me = state.me.user.name;
+  const mine = (d) => d.scores.find((s) => s.name === me);
+  const list = (await api('GET', T('/dishes'))).sort((a, b) => !!mine(a) - !!mine(b)); // still to try first
+  const stars = (n) => h('span.stars', { role: 'img', 'aria-label': `${n} out of 5` }, '★'.repeat(n) + '☆'.repeat(5 - n));
 
-async function geocode(q) {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`;
-  const r = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin', headers: { 'Accept-Language': navigator.language } });
-  if (!r.ok) throw new Error('Search failed');
-  return r.json();
-}
-// Pull coordinates out of a pasted Google Maps / OSM / Apple Maps link
-function coordsFromUrl(s) {
-  const m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
-    || s.match(/[?&](?:q|ll|query|mlat)=(-?\d+\.\d+)(?:,|%2C|&mlon=)(-?\d+\.\d+)/i) || s.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
-  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
-}
-
-async function foodMap() {
-  let places = await api('GET', T('/places'));
-  const filters = { status: new Set(Object.keys(STATUS)), cat: '' };
-  let picking = false;
-  let selected = null;
-  let map; let layer;
-
-  const banner = h('div.pick-banner', { hidden: true });
-  const list = h('div.place-list');
-  const mapEl = h('div#map');
-
-  const fields = [
-    { name: 'name', label: 'Name', required: true, full: true },
-    { name: 'category', label: 'Type', type: 'select', options: FOOD_CATS.map((k) => [k, cap(k)]) },
-    { name: 'status', label: 'Status', type: 'select', options: Object.entries(STATUS).map(([k, [l]]) => [k, l]) },
-    { name: 'price', label: 'Price', type: 'select', options: PRICES.map((p) => [p, p || '—']) },
-    { name: 'rating', label: 'Rating', type: 'stars' },
-    { name: 'address', label: 'Address', full: true },
-    { name: 'url', label: 'Link (menu, reviews, booking)', type: 'url', full: true, placeholder: 'https://' },
-    { name: 'notes', label: 'Notes', type: 'textarea', placeholder: 'What to order, opening hours, who recommended it…' },
-    { name: 'lat', label: 'Latitude', type: 'number', step: 'any', required: true },
-    { name: 'lng', label: 'Longitude', type: 'number', step: 'any', required: true },
-  ];
-
-  const save = async (values, id) => {
-    if (!Number.isFinite(values.lat) || !Number.isFinite(values.lng)) throw new Error('Pick a location on the map first');
-    const p = id ? await mutate('PUT', T(`/places/${id}`), values) : await mutate('POST', T('/places'), values);
-    places = await api('GET', T('/places'));
-    selected = p.id;
-    draw();
-  };
-  const openEditor = run(async (prefill, id) => {
-    const v = await formModal(id ? 'Edit place' : 'Add food spot', fields, prefill, {
-      onDelete: id ? run(async () => { await mutate('DELETE', T(`/places/${id}`)); places = await api('GET', T('/places')); selected = null; draw(); }) : null,
+  const editor = (d) => run(async () => {
+    const v = await formModal(d ? 'Edit dish' : 'Add a dish', [
+      { name: 'name', label: 'Dish', required: true, full: true, placeholder: 'e.g. Pastel de nata' },
+      { name: 'picture', label: d?.image ? 'Replace picture' : 'Picture', type: 'file', accept: IMAGE_TYPES.join(','), full: true },
+      { name: 'location', label: 'Where to get it', full: true, placeholder: 'Restaurant or address (optional)' },
+      { name: 'url', label: 'Link', type: 'url', full: true, placeholder: 'https://' },
+      { name: 'notes', label: 'Notes', type: 'textarea' },
+    ], d || {}, {
+      submitLabel: d ? 'Save' : 'Add dish',
+      validate: ({ picture: p }) => (p && !IMAGE_TYPES.includes(p.type) ? 'The picture has to be a jpg, png, gif, webp or avif.' : p && p.size > 15 * 1024 * 1024 ? 'The picture is too large (max 15 MB).' : null),
+      onDelete: d ? run(async () => { await mutate('DELETE', T(`/dishes/${d.id}`)); refresh(); }) : null,
     });
-    if (v) await save(v, id);
+    if (!v) return;
+    const { picture, ...data } = v;
+    const saved = d ? await mutate('PUT', T(`/dishes/${d.id}`), data) : await mutate('POST', T('/dishes'), data);
+    try {
+      if (picture) {
+        const fd = new FormData();
+        fd.append('image', picture);
+        toast('Uploading picture…', 60000);
+        await mutate('POST', T(`/dishes/${saved.id}/image`), fd);
+        toast('Saved');
+      }
+    } finally { refresh(); } // the dish itself is saved even if its picture failed
   });
-  const planMeal = (p) => run(async () => {
-    if (await addItem('food', state.trip.start_date || todayIso(), { title: p.name, location: p.address || `${p.lat}, ${p.lng}`, url: p.url || '' })) toast('Added to the day plan');
+  const eat = (d) => run(async () => {
+    const s = mine(d);
+    const v = await formModal(d.name, [{ name: 'score', label: 'How was it?', type: 'stars', full: true }], { score: s?.score }, {
+      submitLabel: s ? 'Save' : 'Mark as eaten',
+      deleteLabel: 'Not eaten yet', confirmDelete: 'Remove your score and mark this as not eaten?',
+      onDelete: s ? run(async () => { await mutate('DELETE', T(`/dishes/${d.id}/eaten`)); refresh(); }) : null,
+    });
+    if (!v) return;
+    await mutate('PUT', T(`/dishes/${d.id}/eaten`), v);
+    refresh();
+  });
+  const planMeal = (d) => run(async () => {
+    if (await addItem('food', state.trip.start_date || todayIso(), { title: d.name, location: d.location, url: d.url })) toast('Added to the day plan');
   });
 
-  const stopPicking = () => { picking = false; banner.hidden = true; mapEl.classList.remove('picking'); };
-  const startPicking = () => {
-    picking = true; mapEl.classList.add('picking');
-    const q = h('input', { placeholder: 'Search a restaurant, address, or paste a Google Maps link…' });
-    const results = h('div.search-results');
-    const go = run(async () => {
-      const val = q.value.trim();
-      if (!val) return;
-      const c = coordsFromUrl(val);
-      if (c) { stopPicking(); return openEditor({ ...c, status: 'want', category: 'restaurant', url: safeUrl(val) || '' }); }
-      results.replaceChildren(h('span.muted.small', 'Searching…'));
-      const vb = map.getBounds();
-      const r = await geocode(`${val}`).catch(() => []);
-      r.sort((a, b) => (vb.contains([b.lat, b.lon]) ? 1 : 0) - (vb.contains([a.lat, a.lon]) ? 1 : 0));
-      results.replaceChildren(...(r.length ? r.map((x) => h('button', {
-        type: 'button',
-        onclick: () => {
-          stopPicking();
-          openEditor({ name: x.name || val, address: x.display_name, lat: Number(x.lat), lng: Number(x.lon), status: 'want', category: 'restaurant' });
-        },
-      }, x.display_name)) : [h('span.muted.small', 'No results — try clicking the map instead.')]));
-    });
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    banner.replaceChildren(
-      h('div.row', h('strong', 'Click the map where it is, or search:'), h('div.spacer'), h('button.ghost', { onclick: stopPicking }, icon('x'), 'Cancel')),
-      h('div.row', { style: { marginTop: '.5rem', flexWrap: 'nowrap' } }, q, h('button', { onclick: go }, 'Search')),
-      results);
-    banner.hidden = false;
-    q.focus();
+  const card = (d) => {
+    const src = d.image && `/uploads/${encodeURIComponent(d.image)}`;
+    const s = mine(d);
+    return h('article.card.dish', { class: s ? 'eaten' : '' },
+      h('div.dish-pic',
+        src ? h('img', { src, loading: 'lazy', alt: d.name, onclick: () => lightbox(src) })
+          : h('button.dish-nopic', { type: 'button', onclick: editor(d) }, icon('camera'), 'Add a picture'),
+        s && h('span.chip.dish-badge', icon('check'), 'Eaten')),
+      h('div.dish-body',
+        h('div.dish-name', d.name),
+        d.location && h('a.small', { href: mapsLink(d.location), target: '_blank', rel: 'noopener noreferrer' }, icon('pin'), d.location),
+        d.url && h('span.small', icon('link'), extLink(d.url)),
+        d.notes && h('div.dish-notes', d.notes),
+        d.scores.length ? h('ul.dish-scores', d.scores.map((x) => h('li', avatar(x.name, Math.max(0, people().indexOf(x.name))), x.name, x.score ? stars(x.score) : h('span.muted', 'eaten')))) : null),
+      h('div.dish-foot',
+        h('button', { class: s ? '' : 'primary', type: 'button', onclick: eat(d) }, s ? 'Change score' : 'Mark as eaten'),
+        h('div.spacer'),
+        h('button.ghost', { type: 'button', onclick: planMeal(d), title: 'Plan a meal', 'aria-label': `Plan a meal: ${d.name}` }, icon('calendar')),
+        h('button.ghost', { type: 'button', onclick: editor(d), title: 'Edit', 'aria-label': `Edit ${d.name}` }, icon('edit'))));
   };
 
-  const visible = () => places.filter((p) => filters.status.has(p.status) && (!filters.cat || p.category === filters.cat));
-  const popup = (p) => h('div',
-    h('div.pn', p.name),
-    h('div.small.muted', [cap(p.category || 'other'), STATUS[p.status]?.[0] || p.status, p.price].filter(Boolean).join(' · ')),
-    p.rating ? h('div.stars', '★'.repeat(p.rating) + '☆'.repeat(5 - p.rating)) : null,
-    p.notes && h('div', { style: { margin: '.3rem 0', whiteSpace: 'pre-wrap' } }, p.notes),
-    h('div.row', { style: { gap: '.6rem' } },
-      h('a', { href: `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`, target: '_blank', rel: 'noopener noreferrer' }, 'Directions ↗'),
-      extLink(p.url, 'Link ↗'),
-      h('a', { href: '#', onclick: (e) => { e.preventDefault(); planMeal(p)(); } }, 'Plan a meal'),
-      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openEditor(p, p.id); } }, 'Edit')));
-
-  function draw() {
-    const vis = visible();
-    layer.clearLayers();
-    const markers = {};
-    for (const p of vis) {
-      const color = STATUS[p.status]?.[1] || '#9a8f7e';
-      const m = L.circleMarker([p.lat, p.lng], { radius: selected === p.id ? 11 : 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95 })
-        .bindPopup(() => popup(p)).bindTooltip(p.name, { direction: 'top', offset: [0, -6] });
-      m.on('click', () => { selected = p.id; highlight(); });
-      m.addTo(layer);
-      markers[p.id] = m;
-    }
-    list.replaceChildren(...(vis.length ? vis.map((p) => h('div.card.place', {
-      class: selected === p.id ? 'sel' : '',
-      'data-id': p.id,
-      onclick: () => { selected = p.id; highlight(); map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15)); markers[p.id]?.openPopup(); },
-    },
-    h('div.row', { style: { flexWrap: 'nowrap' } },
-      h('span.dot', { style: { background: STATUS[p.status]?.[1] } }),
-      h('span.name', p.name),
-      h('div.spacer'),
-      p.price && h('span.chip', p.price)),
-    h('div.small.muted', cap(p.category || 'other')),
-    p.rating ? h('div.stars.small', '★'.repeat(p.rating)) : null,
-    p.notes && h('div.small.muted', { style: { marginTop: '.2rem' } }, p.notes.length > 110 ? p.notes.slice(0, 110) + '…' : p.notes),
-    h('div.small.muted', { style: { marginTop: '.25rem' } }, `added by ${p.created_by || '?'}`)))
-      : [h('div.empty', places.length ? 'No places match the filters.' : 'No food spots yet. Hit “Add place”.')]));
-    draw.markers = markers;
-  }
-  function highlight() {
-    for (const c of list.children) c.classList.toggle('sel', Number(c.dataset.id) === selected);
-    for (const [id, m] of Object.entries(draw.markers || {})) m.setRadius(Number(id) === selected ? 11 : 8);
-    list.querySelector('.sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
-
-  const statusChecks = Object.entries(STATUS).map(([k, [l, c]]) => h('label',
-    h('input', { type: 'checkbox', checked: true, onchange: (e) => { e.target.checked ? filters.status.add(k) : filters.status.delete(k); draw(); } }),
-    h('span.dot', { style: { background: c } }), l));
-  const catSel = h('select', { style: { width: 'auto' }, onchange: (e) => { filters.cat = e.target.value; draw(); } },
-    h('option', { value: '' }, 'All types'), FOOD_CATS.map((k) => h('option', { value: k }, cap(k))));
-
-  const el = h('div',
+  const shown = list.filter((d) => dishFilter === 'all' || (dishFilter === 'eaten') === !!mine(d));
+  const tab = (key, label) => h('button', { type: 'button', class: dishFilter === key ? 'on' : '', onclick: () => { dishFilter = key; refresh(); } }, label);
+  return h('div',
     h('div.page-head',
-      h('div', h('h1', 'Food map'), h('p.muted', 'Everywhere we want to eat. Use “Plan a meal” to put a spot on a day.')),
+      h('div', h('h1', 'Food'), h('p.muted', 'Dishes we want to eat. Tick them off and score them as you go.')),
       h('div.spacer'),
-      h('button.primary', { onclick: () => (picking ? stopPicking() : startPicking()) }, icon('plus'), 'Add place')),
-    h('div.toolbar', h('div.legend', statusChecks), h('div.spacer'), catSel),
-    banner,
-    h('div.food', mapEl, list));
-
-  el._mounted = () => {
-    map = L.map(mapEl, { zoomControl: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
-    layer = L.layerGroup().addTo(map);
-    map.on('click', (e) => {
-      if (!picking) return;
-      stopPicking();
-      openEditor({ lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6), status: 'want', category: 'restaurant' });
-    });
-    draw();
-    if (places.length) map.fitBounds(L.latLngBounds(places.map((p) => [p.lat, p.lng])).pad(0.2), { maxZoom: 15 });
-    else {
-      map.setView([48.85, 2.35], 3);
-      if (state.trip.destination) geocode(state.trip.destination).then((r) => { if (r[0]) map.setView([r[0].lat, r[0].lon], 13); }).catch(() => {});
-    }
-    setTimeout(() => map.invalidateSize(), 50);
-    foodMap.refresh = run(async () => { places = await api('GET', T('/places')); draw(); });
-    return () => { map.remove(); foodMap.refresh = null; };
-  };
-  return el;
+      h('div.tabs.dish-tabs', tab('all', 'All'), tab('todo', 'To try'), tab('eaten', 'Eaten')),
+      h('button.primary', { onclick: editor() }, icon('plus'), 'Add dish')),
+    shown.length ? h('div.dishes', shown.map(card))
+      : h('div.empty', h('div', icon('food')), !list.length ? 'No dishes yet. What do you want to eat?' : dishFilter === 'eaten' ? 'You haven’t eaten any of these yet.' : 'You’ve eaten everything on the list!'));
 }
 
 // ---------------- ideas ----------------

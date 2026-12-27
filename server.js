@@ -92,7 +92,7 @@ app.use(express.json({ limit: '200kb' }));
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); // OSM tiles & Nominatim need a referer
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   req.user = readToken(parseCookies(req.headers.cookie).trip_session);
   next();
@@ -274,7 +274,7 @@ trip.put('/', (req, res) => {
   res.json(tripPayload(req.tid, req.role));
 });
 trip.delete('/', ownerOnly, (req, res) => {
-  const uploads = db.prepare("SELECT image AS f FROM mood WHERE trip_id = ? AND image != '' UNION ALL SELECT file FROM files WHERE trip_id = ?").all(req.tid, req.tid);
+  const uploads = db.prepare("SELECT image AS f FROM mood WHERE trip_id = ? AND image != '' UNION ALL SELECT image FROM dishes WHERE trip_id = ? AND image != '' UNION ALL SELECT file FROM files WHERE trip_id = ?").all(req.tid, req.tid, req.tid);
   db.prepare('DELETE FROM trips WHERE id = ?').run(req.tid);
   for (const { f } of uploads) removeUpload(f);
   revisions.delete(req.tid);
@@ -328,11 +328,7 @@ const resources = {
     required: ['from_place', 'to_place', 'depart_date'],
     json: ['travellers'],
   },
-  places: {
-    order: 'id DESC',
-    fields: { name: 'str', lat: 'num', lng: 'num', category: 'str', status: 'str', price: 'str', rating: 'int', address: 'str', notes: 'text', url: 'url' },
-    required: ['name', 'lat', 'lng'],
-  },
+  dishes: { order: 'id DESC', fields: { name: 'str', location: 'str', url: 'url', notes: 'text' }, required: ['name'] },
   ideas: { order: 'id DESC', fields: { text: 'str', notes: 'text', url: 'url' }, required: ['text'], json: ['votes'] },
   packing: { order: 'done, id', fields: { text: 'str', who: 'str', done: 'bool' }, required: ['text'] },
   todos: {
@@ -411,7 +407,7 @@ trip.get('/calendar.ics', (req, res) => {
   res.send(lines.join('\r\n'));
 });
 
-// ---------- uploads (mood board images) ----------
+// ---------- uploads (mood board and dish pictures) ----------
 const removeUpload = (file) => fs.rm(path.join(UPLOAD_DIR, path.basename(file)), { force: true }, () => {});
 const upload = multer({
   storage: multer.diskStorage({
@@ -435,7 +431,7 @@ trip.post('/mood/upload', upload.array('images', 20), (req, res) => {
 // An uploaded image can only be seen by members of the trip it belongs to.
 app.get('/uploads/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
-  const ok = db.prepare('SELECT 1 FROM mood JOIN members m ON m.trip_id = mood.trip_id AND m.user_id = ? WHERE mood.image = ?').get(req.user.id, file);
+  const ok = ['mood', 'dishes'].some((table) => db.prepare(`SELECT 1 FROM ${table} x JOIN members m ON m.trip_id = x.trip_id AND m.user_id = ? WHERE x.image = ?`).get(req.user.id, file));
   if (!ok) return res.status(404).end();
   res.sendFile(path.join(UPLOAD_DIR, file), { maxAge: '30d', immutable: true });
 });
@@ -481,6 +477,39 @@ trip.delete('/files/:id', (req, res) => {
   if (!f) return res.status(404).json({ error: 'File not found' });
   db.prepare('DELETE FROM files WHERE id = ? AND trip_id = ?').run(req.params.id, req.tid);
   removeUpload(f.file);
+  bump(req.tid);
+  res.json({ ok: true });
+});
+
+// ---------- dishes ----------
+trip.get('/dishes', (req, res) => {
+  const scores = db.prepare(`SELECT s.dish_id, u.name, s.score FROM dish_scores s JOIN dishes d ON d.id = s.dish_id JOIN users u ON u.id = s.user_id
+    WHERE d.trip_id = ? ORDER BY s.rowid`).all(req.tid);
+  const dishes = db.prepare(`SELECT * FROM dishes WHERE trip_id = ? ORDER BY ${resources.dishes.order}`).all(req.tid);
+  res.json(dishes.map((d) => ({ ...d, scores: scores.filter((s) => s.dish_id === d.id).map(({ name, score }) => ({ name, score })) })));
+});
+trip.param('dish', (req, res, next, id) => {
+  req.dish = db.prepare('SELECT id, image FROM dishes WHERE id = ? AND trip_id = ?').get(id, req.tid);
+  if (!req.dish) return res.status(404).json({ error: 'Not found' });
+  next();
+});
+trip.post('/dishes/:dish/image', upload.single('image'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No valid image (jpg, png, gif, webp, avif up to 15 MB)' });
+  db.prepare('UPDATE dishes SET image = ? WHERE id = ?').run(req.file.filename, req.dish.id);
+  if (req.dish.image) removeUpload(req.dish.image);
+  bump(req.tid);
+  res.json({ image: req.file.filename });
+});
+// Everyone marks a dish as eaten, and scores it, for themselves.
+trip.put('/dishes/:dish/eaten', (req, res) => {
+  const score = Math.min(5, Math.max(0, types.int(req.body?.score)));
+  db.prepare('INSERT INTO dish_scores (dish_id, user_id, score) VALUES (?, ?, ?) ON CONFLICT(dish_id, user_id) DO UPDATE SET score = excluded.score')
+    .run(req.dish.id, req.user.id, score);
+  bump(req.tid);
+  res.json({ score });
+});
+trip.delete('/dishes/:dish/eaten', (req, res) => {
+  db.prepare('DELETE FROM dish_scores WHERE dish_id = ? AND user_id = ?').run(req.dish.id, req.user.id);
   bump(req.tid);
   res.json({ ok: true });
 });
@@ -532,8 +561,8 @@ trip.put('/:resource/:id', (req, res) => {
   res.json(hydrate(req.resource, db.prepare(`SELECT * FROM ${req.table} WHERE id = ? AND trip_id = ?`).get(req.params.id, req.tid)));
 });
 trip.delete('/:resource/:id', (req, res) => {
-  if (req.table === 'mood') {
-    const row = db.prepare('SELECT image FROM mood WHERE id = ? AND trip_id = ?').get(req.params.id, req.tid);
+  if (req.table === 'mood' || req.table === 'dishes') {
+    const row = db.prepare(`SELECT image FROM ${req.table} WHERE id = ? AND trip_id = ?`).get(req.params.id, req.tid);
     if (row?.image) removeUpload(row.image);
   }
   db.prepare(`DELETE FROM ${req.table} WHERE id = ? AND trip_id = ?`).run(req.params.id, req.tid);
@@ -543,7 +572,6 @@ trip.delete('/:resource/:id', (req, res) => {
 
 // ---------- static frontend ----------
 app.get('/healthz', (req, res) => res.json({ ok: true }));
-app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules/leaflet/dist'), { maxAge: '7d' }));
 app.use('/vendor/fonts/inter', express.static(path.join(__dirname, 'node_modules/@fontsource-variable/inter'), { maxAge: '7d' }));
 app.use('/vendor/fonts/bricolage', express.static(path.join(__dirname, 'node_modules/@fontsource-variable/bricolage-grotesque'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
